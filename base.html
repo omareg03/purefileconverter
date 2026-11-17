@@ -38,16 +38,24 @@
 
     <link href="/static/tailwind.css?v={{ asset_version }}" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    {% if adsense_client_id and not noindex %}{# no ads on 404/download screens: AdSense bans ads on screens without publisher content #}
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client_id }}" crossorigin="anonymous"></script>
-    {% endif %}
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-QL5VKVW6P7"></script>
     <script>
         window.dataLayer = window.dataLayer || [];
         function gtag(){dataLayer.push(arguments);}
+        gtag('consent', 'default', {
+            'ad_storage': 'denied',
+            'ad_user_data': 'denied',
+            'ad_personalization': 'denied',
+            'analytics_storage': 'denied',
+            'region': ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'LV', 'LI', 'LT', 'LU', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'GB', 'CH'],
+            'wait_for_update': 500
+        });
         gtag('js', new Date());
         gtag('config', 'G-QL5VKVW6P7');
     </script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-QL5VKVW6P7"></script>
+    {% if adsense_client_id and not noindex %}{# no ads on 404/download screens: AdSense bans ads on screens without publisher content #}
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client_id }}" crossorigin="anonymous"></script>
+    {% endif %}
     {% for block in jsonld_blocks or [] %}
     <script type="application/ld+json">{{ block|safe }}</script>
     {% endfor %}
@@ -59,26 +67,26 @@
     .page-prose ul { list-style: disc; padding-left: 1.5rem; margin-bottom: 1rem; }
     .page-prose ol { list-style: decimal; padding-left: 1.5rem; margin-bottom: 1rem; }
     .page-prose li { margin-bottom: 0.4rem; }
-    .page-prose a { color: #2563eb; text-decoration: underline; }
+    .page-prose a { color: #2563eb; text-decoration: underline; overflow-wrap: anywhere; }
     </style>
     {% block head_extra %}{% endblock %}
 </head>
 <body class="bg-gray-50 flex flex-col min-h-screen">
     <!-- Navbar -->
-    <nav class="bg-white shadow-sm py-4">
-        <div class="max-w-6xl mx-auto px-4 flex justify-between items-center">
-            <a href="/" class="font-bold text-2xl flex items-center gap-2">
+    <nav class="bg-white shadow-sm py-3 sm:py-4">
+        <div class="max-w-6xl mx-auto px-4 flex flex-wrap justify-between items-center gap-y-2">
+            <a href="/" class="font-bold text-xl sm:text-2xl flex items-center gap-2 py-1">
                 <svg width="32" height="32" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                   <path d="M50 15 A35 35 0 0 1 85 50 L95 50 L80 70 L65 50 L75 50 A25 25 0 0 0 50 25 Z" fill="#2563eb" />
                   <path d="M50 85 A35 35 0 0 1 15 50 L5 50 L20 30 L35 50 L25 50 A25 25 0 0 0 50 75 Z" fill="#16a34a" />
                 </svg>
                 <span class="text-blue-600">PureFile<span class="text-green-600">Converter</span></span>
             </a>
-            <div class="flex items-center gap-5 text-sm font-medium text-gray-600">
-                <a href="/#tools" class="hover:text-blue-600">All Tools</a>
-                <a href="/blog" class="hover:text-blue-600">Blog</a>
-                <a href="/about" class="hover:text-blue-600">About</a>
-                <a href="/contact" class="hover:text-blue-600">Contact</a>
+            <div class="flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1 text-sm font-medium text-gray-600">
+                <a href="/#tools" class="py-1 px-1 hover:text-blue-600">All Tools</a>
+                <a href="/blog" class="py-1 px-1 hover:text-blue-600">Blog</a>
+                <a href="/about" class="py-1 px-1 hover:text-blue-600">About</a>
+                <a href="/contact" class="py-1 px-1 hover:text-blue-600">Contact</a>
             </div>
         </div>
     </nav>
@@ -89,11 +97,11 @@
 
     <footer class="bg-white text-center py-6 text-gray-500 text-sm border-t mt-auto">
         <div class="flex flex-wrap justify-center gap-x-6 gap-y-2 mb-3">
-            <a href="/about" class="hover:text-blue-600">About</a>
-            <a href="/blog" class="hover:text-blue-600">Blog</a>
-            <a href="/privacy" class="hover:text-blue-600">Privacy Policy</a>
-            <a href="/terms" class="hover:text-blue-600">Terms of Service</a>
-            <a href="/contact" class="hover:text-blue-600">Contact</a>
+            <a href="/about" class="py-1 px-1 hover:text-blue-600">About</a>
+            <a href="/blog" class="py-1 px-1 hover:text-blue-600">Blog</a>
+            <a href="/privacy" class="py-1 px-1 hover:text-blue-600">Privacy Policy</a>
+            <a href="/terms" class="py-1 px-1 hover:text-blue-600">Terms of Service</a>
+            <a href="/contact" class="py-1 px-1 hover:text-blue-600">Contact</a>
         </div>
         &copy; {{ current_year }} PureFileConverter. Built for fast, free utility.
         <p class="mt-2 text-xs text-gray-400">As an Amazon Associate I earn from qualifying purchases. Some guides contain clearly marked affiliate links.</p>

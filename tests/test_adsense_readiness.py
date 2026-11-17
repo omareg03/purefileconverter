@@ -272,7 +272,7 @@ def article_prose(a: dict) -> str:
 def article_schema(html: str) -> dict:
     import json
     blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
-    return next(d for d in (json.loads(b.replace("<\/", "</")) for b in blocks) if d.get("@type") == "Article")
+    return next(d for d in (json.loads(b.replace("<\\/", "</")) for b in blocks) if d.get("@type") == "Article")
 
 
 def test_every_article_has_at_least_800_words_of_real_writing():
@@ -330,3 +330,80 @@ def test_homepage_explains_the_service_and_links_the_guides(client):
     assert 'href="/about"' in main_html
     linked = blog_links(main_html) & set(BLOG_ARTICLES)
     assert len(linked) >= 6, linked
+
+
+# ---------------- v1.4.2 Hardening: Consent Mode v2, Null-Safety, Accessibility, Schema ----------------
+
+def test_non_api_404_returns_html_error_page_even_with_wildcard_accept(client):
+    for accept in ("*/*", "text/html, application/json;q=0.9"):
+        r = client.get("/nonexistent-page-check", headers={"accept": accept})
+        assert r.status_code == 404
+        assert "text/html" in r.headers.get("content-type", "")
+        assert '<meta name="robots" content="noindex, nofollow">' in r.text
+        assert ADSENSE_JS not in r.text
+    # Explicit JSON request still gets JSON
+    rj = client.get("/nonexistent-page-check", headers={"accept": "application/json"})
+    assert rj.status_code == 404
+    assert "application/json" in rj.headers.get("content-type", "")
+
+
+def test_download_page_without_query_params_returns_friendly_404_not_422(client):
+    for url in ("/download-page", "/download-page?file_id=", "/download-page?file_id=invalid",
+                "/api/download/00000000000000000000000000000000.pdf"):
+        r = client.get(url, headers={"accept": "*/*"})
+        assert r.status_code == 404, (url, r.status_code)
+        assert "Page not found" in r.text
+        assert '<meta name="robots" content="noindex, nofollow">' in r.text
+        assert ADSENSE_JS not in r.text
+    rj = client.get("/api/download/00000000000000000000000000000000.pdf", headers={"accept": "application/json"})
+    assert rj.status_code == 404 and "application/json" in rj.headers.get("content-type", "")
+
+
+def test_google_consent_mode_v2_scoped_to_eea_uk_ch(client):
+    html = client.get("/").text
+    assert "gtag('consent', 'default'" in html
+    for key in ("'ad_storage': 'denied'", "'ad_user_data': 'denied'",
+                "'ad_personalization': 'denied'", "'analytics_storage': 'denied'"):
+        assert key in html, key
+    for code in ("'DE'", "'FR'", "'GB'", "'CH'", "'IE'", "'ES'"):
+        assert code in html, code
+    assert html.index("gtag('consent', 'default'") < html.index("gtag('js', new Date())")
+
+
+def test_tool_pages_have_keyboard_accessible_dropzone_and_explicit_labels(client):
+    for slug, tool in server.TOOLS_CONFIG.items():
+        html = client.get(f"/{slug}").text
+        if tool.get("client_side") != "qr":
+            assert 'id="dropzone"' in html and 'role="button"' in html and 'tabindex="0"' in html, slug
+        for label_tag in re.findall(r"<label\b[^>]*>", html):
+            assert 'for="' in label_tag, (slug, label_tag)
+
+
+def test_organization_and_article_schema_use_square_512_logo(client):
+    import json
+    home_blocks = [json.loads(b.replace("<\\/", "</"))
+                   for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', client.get("/").text, re.S)]
+    org = next(b for b in home_blocks if b.get("@type") == "Organization")
+    assert org["logo"] == {
+        "@type": "ImageObject",
+        "url": server.SITE_URL + "/static/logo-512.svg",
+        "width": 512,
+        "height": 512,
+    }
+    art = article_schema(client.get("/blog/how-to-convert-pdf-to-word").text)
+    assert art["publisher"]["logo"] == {
+        "@type": "ImageObject",
+        "url": server.SITE_URL + "/static/logo-512.svg",
+        "width": 512,
+        "height": 512,
+    }
+    assert client.get("/static/logo-512.svg").status_code == 200
+
+
+def test_homepage_has_accessible_tool_search_matching_search_action(client):
+    html = client.get("/").text
+    assert 'role="search"' in html
+    assert 'id="toolSearch"' in html and 'name="q"' in html
+    assert 'for="toolSearch"' in html
+    assert "URLSearchParams(window.location.search)" in html
+

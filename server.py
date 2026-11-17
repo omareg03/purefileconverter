@@ -634,7 +634,10 @@ def render(request: Request, name: str, status_code: int = 200, **ctx):
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     path = request.url.path
-    if exc.status_code == 404 and not path.startswith("/api/") and "text/html" in request.headers.get("accept", ""):
+    accept = request.headers.get("accept", "").lower()
+    is_page_or_download = not path.startswith("/api/") or path.startswith("/api/download/")
+    wants_html = "text/html" in accept or "application/json" not in accept
+    if exc.status_code == 404 and is_page_or_download and wants_html:
         return render(request, "error.html", status_code=404, noindex=True,
                       page_title="Page not found | PureFileConverter",
                       page_description="The page you are looking for does not exist.",
@@ -1043,7 +1046,7 @@ def blog_article_jsonld(article: dict) -> list:
         "publisher": {
             "@type": "Organization",
             "name": "PureFileConverter",
-            "logo": {"@type": "ImageObject", "url": SITE_URL + "/static/og-image.svg"},
+            "logo": {"@type": "ImageObject", "url": SITE_URL + "/static/logo-512.svg", "width": 512, "height": 512},
         },
         "mainEntityOfPage": {"@type": "WebPage", "@id": url},
     }
@@ -1129,7 +1132,7 @@ async def read_index(request: Request):
         "@type": "Organization",
         "name": "PureFileConverter",
         "url": SITE_URL,
-        "logo": SITE_URL + "/static/og-image.svg",
+        "logo": {"@type": "ImageObject", "url": SITE_URL + "/static/logo-512.svg", "width": 512, "height": 512},
         "description": "Free online file converter and PDF tools for documents, images, audio and video. "
                        "No signup, no watermarks.",
         "knowsAbout": [
@@ -1181,7 +1184,7 @@ async def about(request: Request):
 
 
 @_page("/download-page")
-async def download_page(request: Request, file_id: str, filename: str):
+async def download_page(request: Request, file_id: str = "", filename: str = "converted"):
     if not FILE_ID_RE.match(file_id) or not os.path.exists(os.path.join(TEMP_DIR, file_id)):
         raise HTTPException(status_code=404, detail="File not found or already downloaded.")
     return render(request, "download.html", file_id=file_id, filename=safe_download_name(filename),
@@ -1904,7 +1907,7 @@ def compress_pdf(file: UploadFile = File(...)):
                 page.compress_content_streams()
             except Exception:
                 log.debug("compress-pdf: content stream not compressible", exc_info=True)
-        writer.compress_identical_objects(remove_identicals=True, remove_orphans=True)
+        writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
         _write_pdf(writer, out_path)
         if os.path.getsize(out_path) >= src_size:
             shutil.copyfile(src, out_path)  # never hand back a bigger file

@@ -11,6 +11,7 @@
 .tool-row > .tool-card { width: 100%; }
 @media (min-width: 768px)  { .tool-row > .tool-card { width: calc((100% - 1.5rem) / 2); } }
 @media (min-width: 1024px) { .tool-row > .tool-card { width: calc((100% - 4.5rem) / 4); } }
+#toolSearch::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 </style>
 {% endblock %}
 
@@ -18,22 +19,43 @@
 <h1 class="text-4xl font-extrabold text-gray-900 mb-4 text-center">Free Online File Converter &amp; PDF Tools</h1>
         <p class="text-gray-600 mb-8 text-center max-w-2xl text-lg">Merge, split, compress and convert PDFs, turn iPhone HEIC photos into JPG, and convert Word, Excel, images, audio and video in seconds. {{ tools_count }} tools, 100% free &mdash; no signup, no watermark, and every file is deleted automatically within 1 hour.</p>
 
+        <!-- Instant Tool Search (supports Schema.org SearchAction ?q= parameter) -->
+        <form role="search" action="/" method="get" id="toolSearchForm" class="w-full max-w-xl mb-10">
+            <label for="toolSearch" class="sr-only">Search conversion tools and file formats</label>
+            <div class="relative flex items-center">
+                <i class="fa-solid fa-magnifying-glass text-gray-400 absolute left-4 pointer-events-none" aria-hidden="true"></i>
+                <input type="search" id="toolSearch" name="q" autocomplete="off"
+                    placeholder="Search {{ tools_count }} tools (e.g. PDF to Word, HEIC, compress, MP3, QR)..."
+                    class="w-full bg-white border border-gray-300 rounded-xl py-3 pl-11 pr-20 text-gray-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-base">
+                <button type="button" id="toolSearchClear" class="hidden absolute right-3 text-xs font-semibold text-gray-600 hover:text-blue-600 bg-gray-100 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg transition">
+                    Clear
+                </button>
+            </div>
+        </form>
+
         <!-- Tool Grid: rendered from TOOLS_CONFIG so every new tool appears here automatically -->
         <div id="tools" class="w-full max-w-6xl">
             {% for cat in tools_by_category %}
-            <h2 class="text-2xl font-bold {{ cat.heading }} mb-6 border-b-2 pb-2">{{ cat.name }}</h2>
-            <div class="tool-row{% if not loop.last %} mb-12{% endif %}">
-                {% for t in cat.tools %}
-                <a href="/{{ t.slug }}" class="tool-card bg-white p-6 rounded-xl shadow-sm hover:shadow-md border border-gray-100 transition flex flex-col items-center text-center block">
-                    <div class="tool-icon w-16 h-16 {{ cat.badge }} rounded-full flex items-center justify-center text-2xl mb-4 transition duration-300">
-                        <i class="fa-solid {{ t.icon }}"></i>
-                    </div>
-                    <h3 class="font-bold text-gray-800 text-lg mb-2">{{ t.title }}</h3>
-                    <p class="text-gray-500 text-sm">{{ t.description }}</p>
-                </a>
-                {% endfor %}
+            <div class="tool-category">
+                <h2 class="text-2xl font-bold {{ cat.heading }} mb-6 border-b-2 pb-2">{{ cat.name }}</h2>
+                <div class="tool-row{% if not loop.last %} mb-12{% endif %}">
+                    {% for t in cat.tools %}
+                    <a href="/{{ t.slug }}" class="tool-card bg-white p-6 rounded-xl shadow-sm hover:shadow-md border border-gray-100 transition flex flex-col items-center text-center block">
+                        <div class="tool-icon w-16 h-16 {{ cat.badge }} rounded-full flex items-center justify-center text-2xl mb-4 transition duration-300">
+                            <i class="fa-solid {{ t.icon }}"></i>
+                        </div>
+                        <h3 class="font-bold text-gray-800 text-lg mb-2">{{ t.title }}</h3>
+                        <p class="text-gray-500 text-sm">{{ t.description }}</p>
+                    </a>
+                    {% endfor %}
+                </div>
             </div>
             {% endfor %}
+            <div id="toolSearchEmpty" class="hidden bg-white rounded-xl p-8 border border-gray-200 shadow-sm text-center my-4" role="status" aria-live="polite">
+                <p class="text-gray-700 font-semibold text-lg mb-2">No matching converter found</p>
+                <p class="text-gray-500 text-sm mb-4">Try searching for a format like <strong>PDF</strong>, <strong>Word</strong>, <strong>JPG</strong>, <strong>HEIC</strong>, <strong>MP4</strong>, <strong>MP3</strong>, or <strong>QR</strong>.</p>
+                <button type="button" id="toolSearchReset" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-4 py-2 rounded-lg transition">Show all {{ tools_count }} tools</button>
+            </div>
         </div>
 
         <!-- How it works + popular guides: real explanatory text and internal links to the blog -->
@@ -54,4 +76,67 @@
                 <p><a href="/blog">Browse all {{ guides_count }} guides</a></p>
             </div>
         </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const form = document.getElementById('toolSearchForm');
+    const input = document.getElementById('toolSearch');
+    const clearBtn = document.getElementById('toolSearchClear');
+    const resetBtn = document.getElementById('toolSearchReset');
+    const emptyState = document.getElementById('toolSearchEmpty');
+    const categories = Array.from(document.querySelectorAll('.tool-category'));
+    if (!input || !categories.length) return;
+
+    function filterTools(rawQuery) {
+        const q = (rawQuery || '').trim().toLowerCase();
+        const terms = q.split(/\s+/).filter(Boolean);
+        clearBtn.classList.toggle('hidden', !q);
+        let totalVisible = 0;
+
+        categories.forEach((cat) => {
+            const catTitle = (cat.querySelector('h2')?.textContent || '').toLowerCase();
+            const cards = Array.from(cat.querySelectorAll('.tool-card'));
+            let catVisible = 0;
+            cards.forEach((card) => {
+                const hay = (card.textContent + ' ' + (card.getAttribute('href') || '') + ' ' + catTitle).toLowerCase();
+                const match = !terms.length || terms.every((t) => hay.includes(t));
+                card.classList.toggle('hidden', !match);
+                if (match) catVisible++;
+            });
+            cat.classList.toggle('hidden', catVisible === 0);
+            totalVisible += catVisible;
+        });
+
+        emptyState.classList.toggle('hidden', totalVisible > 0);
+    }
+
+    function resetSearch() {
+        input.value = '';
+        filterTools('');
+        if (window.location.search && window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+        }
+        input.focus();
+    }
+
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        filterTools(input.value);
+    });
+    input.addEventListener('input', () => filterTools(input.value));
+    clearBtn.addEventListener('click', resetSearch);
+    if (resetBtn) {
+        resetBtn.addEventListener('click', resetSearch);
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const initialQuery = params.get('q');
+    if (initialQuery) {
+        input.value = initialQuery;
+        filterTools(initialQuery);
+    }
+})();
+</script>
 {% endblock %}

@@ -60,7 +60,7 @@
                     <p class="text-sm text-gray-400 mt-2">{{ blk.caption }}</p>
                 </div>
             {% elif blk.type == "affiliate" %}
-                <div class="my-6 bg-blue-50 border border-blue-200 rounded-xl p-5 flex items-center gap-4">
+                <div class="my-6 bg-blue-50 border border-blue-200 rounded-xl p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
                     <div class="text-3xl"><i class="fa-solid fa-star text-blue-600"></i></div>
                     <div class="flex-grow">
                         <p class="font-bold text-gray-800">{{ blk.title }}</p>
