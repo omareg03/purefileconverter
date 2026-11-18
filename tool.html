@@ -32,14 +32,14 @@
                 <form id="qrForm" class="mb-6">
                     <label for="qrText" class="block text-sm text-gray-600 font-medium mb-2">Link or text to encode:</label>
                     <textarea id="qrText" rows="3" maxlength="1000" required class="pfc-input" placeholder="https://example.com"></textarea>
-                    <p class="text-gray-400 text-sm mb-4">Website links, text, email, phone or Wi-Fi details (up to 1000 characters).</p>
+                    <p class="text-gray-500 text-sm mb-4">Website links, text, email, phone or Wi-Fi details (up to 1000 characters).</p>
                     <button type="submit" id="qrSubmit" class="pfc-btn"><i class="fa-solid fa-qrcode mr-2"></i>Generate QR Code</button>
                 </form>
                 {% else %}
-                <div id="dropzone" role="button" tabindex="0" aria-label="{% if tool.multi_file %}Upload PDF files to merge{% else %}Upload a file for {{ tool.title }}{% endif %}" class="border-2 border-dashed border-blue-300 rounded-lg p-8 sm:p-16 text-center hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-blue-50 transition cursor-pointer mb-6">
+                <div id="dropzone" role="button" tabindex="0" aria-label="{% if tool.multi_file %}Drag & Drop your PDF files here or Select Files to merge{% else %}Drag & Drop your file here or Select File for {{ tool.title }}{% endif %}" class="border-2 border-dashed border-blue-300 rounded-lg p-8 sm:p-16 text-center hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-blue-50 transition cursor-pointer mb-6">
                     <div class="text-5xl text-blue-500 mb-4"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></div>
                     <p class="text-gray-600 font-medium text-xl">{% if tool.multi_file %}Drag & Drop your PDF files here{% else %}Drag & Drop your file here{% endif %}</p>
-                    <p class="text-gray-400 text-base mt-2">or <span class="text-blue-600 underline">{% if tool.multi_file %}Select Files{% else %}Select File{% endif %}</span></p>
+                    <p class="text-gray-600 text-base mt-2">or <span class="text-blue-600 underline">{% if tool.multi_file %}Select Files{% else %}Select File{% endif %}</span></p>
                     <input type="file" id="fileInput" class="hidden" accept="{{ tool.accept }}"{% if tool.multi_file %} multiple{% endif %}>
                 </div>
                 {% if tool.client_side == 'remove-background' %}

@@ -10,5 +10,5 @@ jinja2
 moviepy
 pypdfium2
 pillow-heif
-pypdf
+pypdf>=6.21.4
 qrcode==8.2

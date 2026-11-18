@@ -13,6 +13,7 @@ Configuration (all optional, via environment variables):
                              (defaults to on when running on Render)
 """
 import asyncio
+import html
 import io
 import json
 import logging
@@ -27,6 +28,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+import warnings
 from collections import deque
 from contextlib import asynccontextmanager, contextmanager, nullcontext
 from datetime import datetime, timezone
@@ -151,6 +153,8 @@ PDF_LIMITS = PdfConfiguration().with_overwrites(
 )
 
 pillow_heif.register_heif_opener()
+Image.MAX_IMAGE_PIXELS = 25_000_000
+warnings.simplefilter("error", Image.DecompressionBombWarning)
 
 # Windows-only imports are guarded so the server imports cleanly on Linux.
 pythoncom = None
@@ -417,7 +421,11 @@ class RateLimiter:
         if self.limit <= 0:
             return 0
         now = time.monotonic()
-        q = self.hits.setdefault(key, deque())
+        if key in self.hits:
+            q = self.hits.pop(key)
+            self.hits[key] = q
+        else:
+            q = self.hits.setdefault(key, deque())
         while q and now - q[0] >= self.window:
             q.popleft()
         if len(q) >= self.limit:
@@ -426,6 +434,11 @@ class RateLimiter:
         if len(self.hits) > 5000:
             for k in [k for k, v in self.hits.items() if not v or now - v[-1] >= self.window]:
                 self.hits.pop(k, None)
+            while len(self.hits) > 5000:
+                oldest = next(iter(self.hits))
+                if oldest == key:
+                    break
+                self.hits.pop(oldest, None)
         return 0
 
 
@@ -439,12 +452,12 @@ class _BodyTooLarge(Exception):
 def client_ip(scope) -> str:
     headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
     if TRUST_PROXY:
-        for h in ("cf-connecting-ip", "true-client-ip"):
-            if headers.get(h):
-                return headers[h].strip()
+        cf_ip = headers.get("cf-connecting-ip")
+        if cf_ip and cf_ip.strip():
+            return cf_ip.strip()
         xff = headers.get("x-forwarded-for")
-        if xff:
-            return xff.split(",")[0].strip()
+        if xff and xff.strip():
+            return xff.split(",")[-1].strip()
     client = scope.get("client")
     return client[0] if client else "unknown"
 
@@ -517,10 +530,11 @@ class UploadGuardMiddleware:
 
 
 class TrailingSlashRedirectMiddleware:
-    """One-hop 301 from `/path/` to the canonical `SITE_URL/path` (Starlette's default is a 307).
+    """One-hop 301 from `/path/` or `*.onrender.com` to the canonical `SITE_URL/path` (Starlette's default is a 307).
 
-    Search Console reports 307s as temporary redirects; a single permanent hop to the absolute
-    canonical URL consolidates signals and avoids http->https->no-slash chains.
+    Search Console reports 307s as temporary redirects and can index the default `.onrender.com`
+    hostname as duplicate content; a single permanent hop to the absolute canonical URL
+    consolidates signals and avoids multi-hop redirect chains.
     """
 
     def __init__(self, app):
@@ -529,10 +543,21 @@ class TrailingSlashRedirectMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] in ("GET", "HEAD"):
             path = scope["path"]
-            if len(path) > 1 and path.endswith("/") and not path.startswith(("/static/", "/api/")):
-                target = "/" + path.strip("/")
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+            host = headers.get("host", "").split(":", 1)[0].strip().lower()
+            is_onrender_host = host.endswith(".onrender.com") and path != "/health"
+            has_trailing_slash = len(path) > 1 and path.endswith("/") and not path.startswith(("/static/", "/api/"))
+            if is_onrender_host or has_trailing_slash:
+                if has_trailing_slash or (is_onrender_host and len(path) > 1 and path.endswith("/")):
+                    target = "/" + path.strip("/")
+                else:
+                    target = path or "/"
                 # Collapse leading slashes so `//evil.com/` can never become a protocol-relative URL.
                 target = re.sub(r"/{2,}", "/", target)
+                if target.startswith("/blog/"):
+                    slug = target[len("/blog/"):]
+                    if slug in REMOVED_ARTICLE_REDIRECTS:
+                        target = REMOVED_ARTICLE_REDIRECTS[slug]
                 # scope["path"] is percent-decoded: re-encode so CR/LF, '?' and non-Latin-1 chars
                 # can't break or alter the Location header.
                 target = urllib.parse.quote(target, safe="/:@!$&'()*+,;=-._~")
@@ -542,6 +567,9 @@ class TrailingSlashRedirectMiddleware:
                 await resp(scope, receive, send)
                 return
         await self.app(scope, receive, send)
+
+
+canonical_redirect_middleware = TrailingSlashRedirectMiddleware
 
 
 class SecurityHeadersMiddleware:
@@ -611,10 +639,7 @@ class CachedStaticFiles(StaticFiles):
 app.mount("/static", CachedStaticFiles(directory=STATIC_DIR), name="static")
 
 templates = Jinja2Templates(directory=BASE_DIR)
-try:  # cache-buster: CSS is served "immutable", so the URL must change whenever the file does
-    ASSET_VERSION = str(int(os.path.getmtime(os.path.join(STATIC_DIR, "tailwind.css"))))
-except OSError:
-    ASSET_VERSION = "1"
+ASSET_VERSION = "1.4.3"
 templates.env.globals.update(
     site_url=SITE_URL,
     asset_version=ASSET_VERSION,
@@ -1187,9 +1212,11 @@ async def about(request: Request):
 async def download_page(request: Request, file_id: str = "", filename: str = "converted"):
     if not FILE_ID_RE.match(file_id) or not os.path.exists(os.path.join(TEMP_DIR, file_id)):
         raise HTTPException(status_code=404, detail="File not found or already downloaded.")
-    return render(request, "download.html", file_id=file_id, filename=safe_download_name(filename),
+    resp = render(request, "download.html", file_id=file_id, filename=safe_download_name(filename),
                   noindex=True, page_title="Download Ready | PureFileConverter",
                   page_description="Your converted file is ready to download.")
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @app.get("/api/download/{file_id}")
@@ -1200,6 +1227,7 @@ async def download_file(file_id: str, filename: str = "converted"):
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found or already downloaded.")
     return FileResponse(path=file_path, filename=safe_download_name(filename),
+                        headers={"Cache-Control": "private, no-store"},
                         background=BackgroundTask(cleanup_file, file_path))
 
 
@@ -1369,19 +1397,159 @@ def favicon():
 # Conversion endpoints
 # --------------------------------------------------------------------------- #
 
+MAX_CSV_ROWS = 100_000
+MAX_CSV_CELLS = 1_000_000
+PDF_TO_WORD_MAX_PAGES = 50
+fitz_lock = threading.Lock()   # PyMuPDF (fitz) is not thread-safe
+
+OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+ZIP_MAGIC = b"PK\x03\x04"
+OFFICE_ZIP_MAX_UNCOMPRESSED = 100 * 1024 * 1024
+OFFICE_ZIP_MAX_MEMBERS = 2000
+_CSV_FORBIDDEN_SNIPPETS = (
+    b"<!doctype", b"<html", b"<?xml", b"<svg", b"<!entity", b"<script", b"<iframe",
+    b"=webservice(", b"=dde(", b"file://",
+)
+_XML_MEMBER_EXTS = (".xml", ".rels", ".vml", ".svg", ".xhtml", ".html", ".htm", ".xsl", ".dtd")
+_XML_FORBIDDEN_TOKENS = (
+    b"<!entity", b"<!doctype", b"xi:include",
+    b"includetext", b"includepicture", b"ddeauto", b"vnd.sun.star", b"file://",
+)
+_EXTERNAL_REL_SCHEMES = (
+    "http:", "https:", "ftp:", "smb:", "gopher:", "ldap:", "dav:", "webdav:",
+    "jar:", "netdoc:", "mailto:", "javascript:", "data:",
+)
+_REL_TAG_RE = re.compile(rb"<(?:\w+:)?Relationship\b([^>]*)>", re.IGNORECASE)
+_ATTR_RE = re.compile(rb'([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')')
+
+ALLOWED_IMAGE_FORMATS = ["JPEG", "PNG", "WEBP"]
+ALLOWED_HEIC_FORMATS = ["HEIF", "JPEG", "PNG", "WEBP"]
+MAX_AUDIO_SECONDS = 1800
+MAX_VIDEO_SECONDS = 300
+
+
+def _validate_pdf_magic(path: str) -> None:
+    with open(path, "rb") as fh:
+        head = fh.read(1024)
+    if b"%PDF-" not in head:
+        raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+
+
+def _validate_csv_upload(path: str) -> None:
+    with open(path, "rb") as fh:
+        data = fh.read(65536)
+        if b"\x00" in data or data.startswith((OLE2_MAGIC, ZIP_MAGIC, b"%PDF-", b"{\\rtf")):
+            raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+        lower = data.lower()
+        if any(tok in lower for tok in _CSV_FORBIDDEN_SNIPPETS):
+            raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+        tail = lower[-64:]
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            if b"\x00" in chunk:
+                raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+            window = tail + chunk.lower()
+            if any(tok in window for tok in _CSV_FORBIDDEN_SNIPPETS):
+                raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+            tail = window[-64:]
+
+
+def _validate_office_zip(path: str) -> None:
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            infos = zf.infolist()
+            if not infos or len(infos) > OFFICE_ZIP_MAX_MEMBERS:
+                raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+            declared_total = sum(max(0, info.file_size) for info in infos)
+            if declared_total > OFFICE_ZIP_MAX_UNCOMPRESSED:
+                raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+            actual_total = 0
+            for info in infos:
+                name = info.filename.replace("\\", "/")
+                if name.startswith("/") or ".." in name.split("/"):
+                    raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+                is_xml = name.lower().endswith(_XML_MEMBER_EXTS)
+                chunks = [] if is_xml else None
+                with zf.open(info, "r") as member:
+                    while True:
+                        buf = member.read(65536)
+                        if not buf:
+                            break
+                        actual_total += len(buf)
+                        if actual_total > OFFICE_ZIP_MAX_UNCOMPRESSED:
+                            raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+                        if chunks is not None:
+                            chunks.append(buf)
+                if chunks is not None:
+                    raw = b"".join(chunks).replace(b"\x00", b"")
+                    low = raw.lower()
+                    if any(tok in low for tok in _XML_FORBIDDEN_TOKENS):
+                        raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+                    for m in _REL_TAG_RE.finditer(raw):
+                        attrs = {
+                            am.group(1).decode("latin-1").lower(): html.unescape(
+                                (am.group(2) if am.group(2) is not None else am.group(3)).decode("latin-1")
+                            ).strip()
+                            for am in _ATTR_RE.finditer(m.group(1))
+                        }
+                        target = urllib.parse.unquote(attrs.get("target", "")).strip().lower()
+                        rel_type = attrs.get("type", "").strip().lower()
+                        target_mode = attrs.get("targetmode", "").strip().lower()
+                        if target.startswith(("file:", "\\\\", "//")):
+                            raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+                        is_external = target_mode == "external" or target.startswith(_EXTERNAL_REL_SCHEMES)
+                        if is_external and not rel_type.endswith("/hyperlink"):
+                            raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+
+
+def _validate_office_upload(path: str, allow_csv: bool = False) -> None:
+    if allow_csv and path.lower().endswith(".csv"):
+        _validate_csv_upload(path)
+        return
+    with open(path, "rb") as fh:
+        head = fh.read(8)
+    if head.startswith(ZIP_MAGIC):
+        _validate_office_zip(path)
+    elif not head.startswith(OLE2_MAGIC):
+        raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+
+
 @app.post("/api/convert/csv-to-excel")
 def convert_csv_to_excel(file: UploadFile = File(...)):
     src = save_upload(file, ".csv")
     file_id, out_path = new_output("xlsx")
-    with conversion(out_path, src):
+    with conversion(out_path, src, heavy=True):
+        _validate_csv_upload(src)
         try:
             try:
-                df = pd.read_csv(src)
+                df = pd.read_csv(src, nrows=MAX_CSV_ROWS + 1)
             except UnicodeDecodeError:
-                df = pd.read_csv(src, encoding="latin-1")
+                df = pd.read_csv(src, encoding="latin-1", nrows=MAX_CSV_ROWS + 1)
         except pd.errors.EmptyDataError:
             raise HTTPException(status_code=400, detail="The CSV file is empty or has no columns.")
-        df.to_excel(out_path, index=False)
+        if len(df.columns) == 0:
+            raise HTTPException(status_code=400, detail="The CSV file is empty or has no columns.")
+        if len(df) > MAX_CSV_ROWS:
+            raise HTTPException(status_code=400, detail=(
+                f"This CSV file has too many rows. The free converter handles up to {MAX_CSV_ROWS:,} rows."))
+        if (len(df) + 1) * len(df.columns) > MAX_CSV_CELLS:
+            raise HTTPException(status_code=400, detail=(
+                f"This CSV file has too many cells. The free converter handles up to {MAX_CSV_CELLS:,} cells."))
+        with pd.ExcelWriter(out_path, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False)
+            ws = writer.book.active
+            for row in ws.iter_rows():
+                for cell in row:
+                    if cell.data_type == "f" or (
+                        isinstance(cell.value, str) and cell.value.lstrip().startswith("=")
+                    ):
+                        cell.data_type = "s"
     return {"file_id": file_id, "filename": f"{safe_stem(file.filename)}.xlsx"}
 
 
@@ -1389,9 +1557,19 @@ def convert_csv_to_excel(file: UploadFile = File(...)):
 def convert_pdf_to_word(file: UploadFile = File(...)):
     src = save_upload(file, ".pdf")
     file_id, out_path = new_output("docx")
-    with conversion(out_path, src, heavy=True):
+    with conversion(out_path, src, heavy=True), fitz_lock:
+        _validate_pdf_magic(src)
         cv = Converter(src)
         try:
+            if getattr(cv.fitz_doc, "needs_pass", False):
+                raise HTTPException(status_code=400, detail=PDF_PASSWORD_MESSAGE)
+            n = len(cv.fitz_doc)
+            if n == 0:
+                raise HTTPException(status_code=400, detail=GENERIC_FAILURE)
+            if n > PDF_TO_WORD_MAX_PAGES:
+                raise HTTPException(status_code=400, detail=(
+                    f"This PDF has {n} pages. The free converter handles up to {PDF_TO_WORD_MAX_PAGES} "
+                    "pages per file. Please split the PDF and try again."))
             cv.convert(out_path, start=0, end=None)
         finally:
             cv.close()
@@ -1406,6 +1584,7 @@ def convert_word_to_pdf(file: UploadFile = File(...)):
     src = save_upload(file, ext)
     file_id, out_path = new_output("pdf")
     with conversion(out_path, src, heavy=True):
+        _validate_office_upload(src, allow_csv=False)
         office_to_pdf(src, out_path, com_word_to_pdf)
     return {"file_id": file_id, "filename": f"{safe_stem(file.filename)}.pdf"}
 
@@ -1418,6 +1597,7 @@ def convert_excel_to_pdf(file: UploadFile = File(...)):
     src = save_upload(file, ext)
     file_id, out_path = new_output("pdf")
     with conversion(out_path, src, heavy=True):
+        _validate_office_upload(src, allow_csv=True)
         office_to_pdf(src, out_path, com_excel_to_pdf)
     return {"file_id": file_id, "filename": f"{safe_stem(file.filename)}.pdf"}
 
@@ -1434,8 +1614,8 @@ def convert_image(file: UploadFile = File(...), format: str = Form(...)):
     out_ext = "jpg" if pil_format == "JPEG" else fmt
     src = save_upload(file, ".img")
     file_id, out_path = new_output(out_ext)
-    with conversion(out_path, src):
-        with Image.open(src) as image:
+    with conversion(out_path, src, heavy=True):
+        with Image.open(src, formats=ALLOWED_IMAGE_FORMATS) as image:
             image = ImageOps.exif_transpose(image)
             if pil_format == "JPEG":
                 image = flatten_to_rgb(image)
@@ -1447,8 +1627,8 @@ def convert_image(file: UploadFile = File(...), format: str = Form(...)):
 def convert_image_to_pdf(file: UploadFile = File(...)):
     src = save_upload(file, ".img")
     file_id, out_path = new_output("pdf")
-    with conversion(out_path, src):
-        with Image.open(src) as image:
+    with conversion(out_path, src, heavy=True):
+        with Image.open(src, formats=ALLOWED_IMAGE_FORMATS) as image:
             image = flatten_to_rgb(ImageOps.exif_transpose(image))
             image.save(out_path, "PDF")
     return {"file_id": file_id, "filename": f"{safe_stem(file.filename)}.pdf"}
@@ -1467,8 +1647,8 @@ def resize_image(file: UploadFile = File(...), width: int = Form(...), height: i
         ext = ".png"
     src = save_upload(file, ".img")
     file_id, out_path = new_output(ext.lstrip("."))
-    with conversion(out_path, src):
-        with Image.open(src) as image:
+    with conversion(out_path, src, heavy=True):
+        with Image.open(src, formats=ALLOWED_IMAGE_FORMATS) as image:
             image = ImageOps.exif_transpose(image)
             if ext in (".jpg", ".jpeg"):
                 image = flatten_to_rgb(image)
@@ -1484,8 +1664,8 @@ def compress_image(file: UploadFile = File(...), quality: int = Form(...)):
         ext = ".jpg"
     src = save_upload(file, ".img")
     file_id, out_path = new_output(ext.lstrip("."))
-    with conversion(out_path, src):
-        with Image.open(src) as image:
+    with conversion(out_path, src, heavy=True):
+        with Image.open(src, formats=ALLOWED_IMAGE_FORMATS) as image:
             image = ImageOps.exif_transpose(image)
             if ext in (".jpg", ".jpeg"):
                 image = flatten_to_rgb(image)
@@ -1501,6 +1681,10 @@ def convert_mp4_to_mp3(file: UploadFile = File(...)):
     with conversion(out_path, src, heavy=True):
         video = VideoFileClip(src)
         try:
+            if not video.duration or video.duration > MAX_AUDIO_SECONDS:
+                raise HTTPException(status_code=400, detail=(
+                    f"This file is too long. The free audio converter supports clips up to "
+                    f"{MAX_AUDIO_SECONDS // 60} minutes."))
             if video.audio is None:
                 raise HTTPException(status_code=400, detail="No audio track found in the video file.")
             video.audio.write_audiofile(out_path, logger=None)
@@ -1516,6 +1700,10 @@ def convert_wav_to_mp3(file: UploadFile = File(...)):
     with conversion(out_path, src, heavy=True):
         audio = AudioFileClip(src)
         try:
+            if not audio.duration or audio.duration > MAX_AUDIO_SECONDS:
+                raise HTTPException(status_code=400, detail=(
+                    f"This audio file is too long. The free converter supports files up to "
+                    f"{MAX_AUDIO_SECONDS // 60} minutes."))
             audio.write_audiofile(out_path, logger=None)
         finally:
             audio.close()
@@ -1526,10 +1714,15 @@ def convert_wav_to_mp3(file: UploadFile = File(...)):
 def convert_avi_to_mp4(file: UploadFile = File(...)):
     src = save_upload(file, ".avi")
     file_id, out_path = new_output("mp4")
-    with conversion(out_path, src, heavy=True):
+    temp_audio = os.path.join(TEMP_DIR, f"{uuid.uuid4().hex}.m4a")
+    with conversion(out_path, src, temp_audio, heavy=True):
         video = VideoFileClip(src)
         try:
-            video.write_videofile(out_path, audio_codec="aac", logger=None)  # AAC: the MP4 standard (moviepy defaults to MP3)
+            if not video.duration or video.duration > MAX_VIDEO_SECONDS:
+                raise HTTPException(status_code=400, detail=(
+                    f"This video is too long. The free video converter supports clips up to "
+                    f"{MAX_VIDEO_SECONDS // 60} minutes."))
+            video.write_videofile(out_path, audio_codec="aac", temp_audiofile=temp_audio, logger=None)  # AAC: the MP4 standard (moviepy defaults to MP3)
         finally:
             video.close()
     return {"file_id": file_id, "filename": f"{safe_stem(file.filename)}.mp4"}
@@ -1539,12 +1732,18 @@ def convert_avi_to_mp4(file: UploadFile = File(...)):
 def convert_mp3_to_mp4(file: UploadFile = File(...)):
     src = save_upload(file, ".mp3")
     file_id, out_path = new_output("mp4")
-    with conversion(out_path, src, heavy=True):
+    temp_audio = os.path.join(TEMP_DIR, f"{uuid.uuid4().hex}.m4a")
+    with conversion(out_path, src, temp_audio, heavy=True):
         audio = AudioFileClip(src)
         clip = None
         try:
+            max_dur = min(MAX_AUDIO_SECONDS, MAX_VIDEO_SECONDS)
+            if not audio.duration or audio.duration > max_dur:
+                raise HTTPException(status_code=400, detail=(
+                    f"This audio file is too long. The free video converter supports clips up to "
+                    f"{max_dur // 60} minutes."))
             clip = ColorClip(size=(640, 480), color=(0, 0, 0), duration=audio.duration).with_audio(audio)
-            clip.write_videofile(out_path, fps=1, audio_codec="aac", logger=None)
+            clip.write_videofile(out_path, fps=1, audio_codec="aac", temp_audiofile=temp_audio, logger=None)
         finally:
             if clip is not None:
                 clip.close()
@@ -1565,6 +1764,7 @@ def convert_pdf_to_jpg(file: UploadFile = File(...)):
     src = save_upload(file, ".pdf")
     file_id, out_path = None, None
     with conversion("", src, heavy=True), pdfium_lock:
+        _validate_pdf_magic(src)
         pdf = pdfium.PdfDocument(src)
         try:
             n = len(pdf)
@@ -1623,7 +1823,7 @@ def convert_heic_to_jpg(file: UploadFile = File(...)):
     src = save_upload(file, ".heic")
     file_id, out_path = new_output("jpg")
     with conversion(out_path, src, heavy=True):
-        with Image.open(src) as image:
+        with Image.open(src, formats=ALLOWED_HEIC_FORMATS) as image:
             # exif_transpose bakes the orientation into the pixels; EXIF is not copied to the JPG.
             image = flatten_to_rgb(ImageOps.exif_transpose(image))
             image.save(out_path, "JPEG", quality=92, optimize=True)
@@ -1734,6 +1934,7 @@ COMPRESS_MAX_SOURCE_PIXELS = 16_000_000  # never decode bigger images into RAM (
 
 
 def _open_pdf(path: str, page_budget: int = PDF_TOOLS_MAX_PAGES) -> PdfReader:
+    _validate_pdf_magic(path)
     reader = PdfReader(path, strict=False)
     if reader.is_encrypted:
         try:

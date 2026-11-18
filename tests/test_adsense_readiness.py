@@ -407,3 +407,296 @@ def test_homepage_has_accessible_tool_search_matching_search_action(client):
     assert 'for="toolSearch"' in html
     assert "URLSearchParams(window.location.search)" in html
 
+
+# ---------------- v1.4.3 Security Hardening, WCAG 1.4.3/2.5.3, DevTools & Dockerfile ----------------
+
+def test_wcag_143_no_low_contrast_text_gray_400_on_any_page(client):
+    for p in sitemap_paths(client):
+        html = client.get(p).text
+        for tag in re.findall(r"<([a-z0-9]+)\b[^>]*class=\"[^\"]*text-gray-400[^\"]*\"[^>]*>", html):
+            assert tag == "i", (p, tag)  # only decorative aria-hidden icon allowed
+    # Affiliate box on bg-blue-50 uses text-gray-600 (not text-gray-500) for >= 4.5:1 contrast
+    art_html = client.get("/blog/how-to-convert-pdf-to-word").text
+    assert 'class="text-xs text-gray-600 mt-1">Affiliate link:' in art_html
+
+
+def test_wcag_253_dropzone_aria_label_matches_visible_text(client):
+    single_html = client.get("/pdf-to-word").text
+    assert 'aria-label="Drag & Drop your file here or Select File for PDF to Word"' in single_html
+    multi_html = client.get("/merge-pdf").text
+    assert 'aria-label="Drag & Drop your PDF files here or Select Files to merge"' in multi_html
+
+
+def test_blog_article_above_fold_image_eager_and_aspect_ratio_style(client):
+    html = client.get("/blog/how-to-convert-pdf-to-word").text
+    imgs = re.findall(r"<img\b[^>]*>", html)
+    assert imgs
+    # First article image is above the fold (loop.index0 <= 3): no loading="lazy", has explicit aspect-ratio
+    assert 'loading="lazy"' not in imgs[0]
+    assert 'style="aspect-ratio:' in imgs[0]
+
+
+def test_font_awesome_sri_and_gtag_cookie_flags(client):
+    html = client.get("/").text
+    assert 'integrity="sha512-9usAa10IRO0HhonpyAIVpjrylPvoDwiPUiKdWk5t3PyolY1cOd4DSE0Ga+ri4AuTroPR5aQvXU9xC6qOPnzFeg=="' in html
+    assert 'crossorigin="anonymous"' in html
+    assert "gtag('config', 'G-QL5VKVW6P7', {'cookie_flags': location.protocol === 'https:' ? 'SameSite=Lax;Secure' : 'SameSite=Lax'});" in html
+
+
+def test_dockerfile_non_root_and_updated_dependencies():
+    import os
+    import PIL
+    import pypdf
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dockerfile = open(os.path.join(root, "Dockerfile"), encoding="utf-8").read()
+    reqs = open(os.path.join(root, "requirements.txt"), encoding="utf-8").read()
+    assert 'RUN pip install --no-cache-dir --no-deps "Pillow>=13.0.0"' in dockerfile
+    assert "useradd --uid 10001" in dockerfile
+    assert "/tmp/cleanfileconverter" in dockerfile and "/tmp/cleanfileconverter_lo_profile" in dockerfile
+    assert "chmod -R a-w /app" in dockerfile
+    assert "USER appuser" in dockerfile
+    assert "pypdf>=6.21.4" in reqs
+    assert tuple(int(x) for x in PIL.__version__.split(".")[:2]) >= (13, 0)
+    assert tuple(int(x) for x in pypdf.__version__.split(".")[:2]) >= (6, 21)
+
+
+def test_image_max_pixels_and_format_allowlist(client):
+    import io
+    from PIL import Image
+    assert Image.MAX_IMAGE_PIXELS == 25_000_000
+    # BMP is a valid Pillow format but not in ALLOWED_IMAGE_FORMATS / ALLOWED_HEIC_FORMATS
+    bmp_buf = io.BytesIO()
+    Image.new("RGB", (16, 16), "blue").save(bmp_buf, format="BMP")
+    bmp_bytes = bmp_buf.getvalue()
+    for ep, extra in (
+        ("image", {"format": "jpg"}),
+        ("image-to-pdf", {}),
+        ("image-resizer", {"width": "10", "height": "10"}),
+        ("compress-image", {"quality": "75"}),
+        ("heic-to-jpg", {}),
+    ):
+        r = client.post(f"/api/convert/{ep}", files={"file": ("evil.png", bmp_bytes, "image/png")}, data=extra)
+        assert r.status_code == 400, (ep, r.status_code)
+
+
+def test_image_decompression_bomb_rejected(client, monkeypatch):
+    import io
+    from PIL import Image
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    buf = io.BytesIO()
+    Image.new("RGB", (50, 50), "red").save(buf, format="PNG")  # 2500 px > 1000 px cap
+    r = client.post("/api/convert/image", files={"file": ("bomb.png", buf.getvalue(), "image/png")},
+                    data={"format": "jpg"})
+    assert r.status_code == 400
+
+
+def test_pdf_magic_bytes_enforced_across_all_pdf_endpoints(client):
+    fake_pdf = b"<html><body>not a pdf</body></html>"
+    for ep, extra in (
+        ("pdf-to-word", {}),
+        ("pdf-to-jpg", {}),
+        ("split-pdf", {}),
+        ("rotate-pdf", {"angle": "90"}),
+        ("compress-pdf", {}),
+    ):
+        r = client.post(f"/api/convert/{ep}", files={"file": ("fake.pdf", fake_pdf, "application/pdf")}, data=extra)
+        assert r.status_code == 400, ep
+    rm = client.post(
+        "/api/convert/merge-pdf",
+        files=[("files", ("a.pdf", fake_pdf, "application/pdf")), ("files", ("b.pdf", fake_pdf, "application/pdf"))],
+    )
+    assert rm.status_code == 400
+
+
+def test_pdf_to_word_page_cap(client, monkeypatch):
+    from conftest import make_pdf
+    monkeypatch.setattr(server, "PDF_TO_WORD_MAX_PAGES", 2)
+    r = client.post("/api/convert/pdf-to-word", files={"file": ("three.pdf", make_pdf(3), "application/pdf")})
+    assert r.status_code == 400
+    assert "2 pages" in r.json()["detail"]
+
+
+def test_office_endpoints_reject_non_office_and_malicious_ooxml_zips(client):
+    import io
+    import zipfile
+    # 1. Reject plain text / HTML disguised as .docx or .xlsx or .csv
+    for ep, fname, payload in (
+        ("word-to-pdf", "evil.docx", b"<!DOCTYPE html><html><iframe src='file:///etc/passwd'></iframe></html>"),
+        ("word-to-pdf", "evil.doc", b"plain text not ole2"),
+        ("excel-to-pdf", "evil.xlsx", b"<html><table><tr><td>1</td></tr></table></html>"),
+        ("excel-to-pdf", "evil.csv", b"<!DOCTYPE html><html><body>ssrf</body></html>"),
+        ("excel-to-pdf", "evil.csv", b"<?xml version='1.0'?><root/>"),
+        ("excel-to-pdf", "evil.csv", b"<svg xmlns='http://www.w3.org/2000/svg'/>"),
+        ("excel-to-pdf", "evil.csv", b"a,b\x00,c\n1,2,3\n"),
+        ("excel-to-pdf", "evil.csv", b'col1,col2\n=WEBSERVICE("http://169.254.169.254/latest/meta-data/"),1\n'),
+        ("excel-to-pdf", "evil.csv", b"a,b\n" * 3000 + b"<html><iframe src='http://169.254.169.254'/></html>"),
+    ):
+        r = client.post(f"/api/convert/{ep}", files={"file": (fname, payload, "application/octet-stream")})
+        assert r.status_code == 400, (ep, fname)
+
+    # 2. Reject OOXML ZIP with XXE <!ENTITY / <!DOCTYPE (both UTF-8 and UTF-16LE)
+    xxe_buf = io.BytesIO()
+    with zipfile.ZipFile(xxe_buf, "w") as zf:
+        zf.writestr("[Content_Types].xml", '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><Types/>')
+    assert client.post("/api/convert/word-to-pdf",
+                       files={"file": ("xxe.docx", xxe_buf.getvalue())}).status_code == 400
+
+    xxe_utf16_buf = io.BytesIO()
+    with zipfile.ZipFile(xxe_utf16_buf, "w") as zf:
+        zf.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "http://169.254.169.254/">]><Types/>'.encode("utf-16"))
+    assert client.post("/api/convert/word-to-pdf",
+                       files={"file": ("xxe16.docx", xxe_utf16_buf.getvalue())}).status_code == 400
+
+    # 3. Reject OOXML ZIP with external non-hyperlink relationship (including XML-entity obfuscated attributes)
+    rel_buf = io.BytesIO()
+    with zipfile.ZipFile(rel_buf, "w") as zf:
+        zf.writestr("word/_rels/settings.xml.rels",
+                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" '
+                    'Target="http://169.254.169.254/latest/meta-data/" TargetMode="External"/></Relationships>')
+    assert client.post("/api/convert/word-to-pdf",
+                       files={"file": ("ssrf.docx", rel_buf.getvalue())}).status_code == 400
+
+    entity_rel_buf = io.BytesIO()
+    with zipfile.ZipFile(entity_rel_buf, "w") as zf:
+        zf.writestr("word/_rels/document.xml.rels",
+                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
+                    'Target="&#x66;&#x69;&#x6c;&#x65;:///etc/passwd" TargetMode="&#x45;xternal"/></Relationships>')
+    assert client.post("/api/convert/word-to-pdf",
+                       files={"file": ("entity_lfi.docx", entity_rel_buf.getvalue())}).status_code == 400
+
+    # 4. Reject OOXML ZIP with file:// hyperlink or INCLUDETEXT field code
+    file_rel_buf = io.BytesIO()
+    with zipfile.ZipFile(file_rel_buf, "w") as zf:
+        zf.writestr("word/_rels/document.xml.rels",
+                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
+                    'Target="file:///etc/passwd" TargetMode="External"/></Relationships>')
+    assert client.post("/api/convert/word-to-pdf",
+                       files={"file": ("lfi.docx", file_rel_buf.getvalue())}).status_code == 400
+
+    field_lfi_buf = io.BytesIO()
+    with zipfile.ZipFile(field_lfi_buf, "w") as zf:
+        zf.writestr("word/document.xml", '<w:document><w:body><w:p><w:r><w:instrText>INCLUDETEXT "/etc/passwd"</w:instrText></w:r></w:p></w:body></w:document>')
+    assert client.post("/api/convert/word-to-pdf",
+                       files={"file": ("field_lfi.docx", field_lfi_buf.getvalue())}).status_code == 400
+
+    # 5. Reject OOXML ZIP with > OFFICE_ZIP_MAX_MEMBERS
+    many_buf = io.BytesIO()
+    with zipfile.ZipFile(many_buf, "w") as zf:
+        for i in range(server.OFFICE_ZIP_MAX_MEMBERS + 5):
+            zf.writestr(f"f{i}.txt", "x")
+    assert client.post("/api/convert/word-to-pdf",
+                       files={"file": ("many.docx", many_buf.getvalue())}).status_code == 400
+
+
+def test_csv_to_excel_neutralizes_formula_injection_and_caps_rows_cells(client, monkeypatch):
+    import io
+    import openpyxl
+    csv_payload = b'=1+1,normal_col\n"=SUM(1,2)",hello\n"=HYPERLINK(""http://evil.tld"")",world\n'
+    r = client.post("/api/convert/csv-to-excel", files={"file": ("formulas.csv", csv_payload, "text/csv")})
+    assert r.status_code == 200, r.text
+    xlsx_bytes = client.get(f"/api/download/{r.json()['file_id']}").content
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
+    ws = wb.active
+    for row in ws.iter_rows():
+        for cell in row:
+            assert cell.data_type != "f", (cell.coordinate, cell.value, cell.data_type)
+    assert ws["A1"].value == "=1+1" and ws["A1"].data_type == "s"
+    assert ws["A2"].value == "=SUM(1,2)" and ws["A2"].data_type == "s"
+
+    # Row cap check
+    monkeypatch.setattr(server, "MAX_CSV_ROWS", 3)
+    too_many_rows = b"a,b\n1,2\n3,4\n5,6\n7,8\n"
+    assert client.post("/api/convert/csv-to-excel",
+                       files={"file": ("rows.csv", too_many_rows, "text/csv")}).status_code == 400
+
+    # Cell cap check
+    monkeypatch.setattr(server, "MAX_CSV_ROWS", 100)
+    monkeypatch.setattr(server, "MAX_CSV_CELLS", 6)
+    too_many_cells = b"a,b,c\n1,2,3\n4,5,6\n"  # (2+1)*3 = 9 > 6
+    assert client.post("/api/convert/csv-to-excel",
+                       files={"file": ("cells.csv", too_many_cells, "text/csv")}).status_code == 400
+
+
+def test_media_duration_caps_enforced(client, monkeypatch):
+    monkeypatch.setattr(server, "MAX_AUDIO_SECONDS", 1)
+    monkeypatch.setattr(server, "MAX_VIDEO_SECONDS", 1)
+    avi = _make_media(["-f", "lavfi", "-i", "testsrc=duration=2:size=160x120:rate=10", "-f", "lavfi", "-i",
+                       "sine=duration=2", "-c:v", "mpeg4", "-c:a", "libmp3lame", "-shortest"], ".avi")
+    mp3 = _make_media(["-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame"], ".mp3")
+    wav = _make_media(["-f", "lavfi", "-i", "sine=duration=2"], ".wav")
+    mp4 = _make_media(["-f", "lavfi", "-i", "testsrc=duration=2:size=160x120:rate=10", "-f", "lavfi", "-i",
+                       "sine=duration=2", "-c:v", "libx264", "-c:a", "aac", "-shortest"], ".mp4")
+    for ep, name, data in (
+        ("avi-to-mp4", "clip.avi", avi),
+        ("mp3-to-mp4", "song.mp3", mp3),
+        ("wav-to-mp3", "sound.wav", wav),
+        ("mp4-to-mp3", "video.mp4", mp4),
+    ):
+        r = client.post(f"/api/convert/{ep}", files={"file": (name, data)})
+        assert r.status_code == 400, (ep, r.status_code)
+
+
+def test_download_page_and_api_have_private_no_store_cache_header(client):
+    r = client.post("/api/convert/qr-code-generator", data={"text": "https://purefileconverter.com"})
+    assert r.status_code == 200
+    fid = r.json()["file_id"]
+    dp = client.get(f"/download-page?file_id={fid}&filename=qr-code.png")
+    assert dp.status_code == 200
+    assert dp.headers.get("cache-control") == "private, no-store"
+    dl = client.get(f"/api/download/{fid}?filename=qr-code.png")
+    assert dl.status_code == 200
+    assert dl.headers.get("cache-control") == "private, no-store"
+
+
+def test_onrender_host_redirects_301_to_canonical_site_url(client):
+    r = client.get("/pdf-to-word?q=1", headers={"host": "cleanfileconverter.onrender.com"})
+    assert r.status_code == 301
+    assert r.headers["location"] == server.SITE_URL + "/pdf-to-word?q=1"
+    # Single-hop redirect when both .onrender.com and trailing slash are present
+    r2 = client.get("/pdf-to-word/", headers={"host": "cleanfileconverter.onrender.com"})
+    assert r2.status_code == 301
+    assert r2.headers["location"] == server.SITE_URL + "/pdf-to-word"
+    # Single-hop redirect for pruned blog article with trailing slash or onrender.com host
+    pruned_slug, target_tool = next(iter(server.REMOVED_ARTICLE_REDIRECTS.items()))
+    r3 = client.get(f"/blog/{pruned_slug}/", headers={"host": "cleanfileconverter.onrender.com"})
+    assert r3.status_code == 301
+    assert r3.headers["location"] == server.SITE_URL + target_tool
+    r4 = client.get(f"/blog/{pruned_slug}/")
+    assert r4.status_code == 301
+    assert r4.headers["location"] == server.SITE_URL + target_tool
+    # /health remains 200 for Render internal probes
+    rh = client.get("/health", headers={"host": "cleanfileconverter.onrender.com"})
+    assert rh.status_code == 200
+
+
+def test_client_ip_ignores_spoofed_true_client_ip_and_uses_rightmost_xff(monkeypatch):
+    monkeypatch.setattr(server, "TRUST_PROXY", True)
+    scope_spoof = {
+        "headers": [
+            (b"true-client-ip", b"1.2.3.4"),
+            (b"x-forwarded-for", b"1.2.3.4, 198.51.100.7"),
+        ],
+        "client": ("10.0.0.1", 12345),
+    }
+    assert server.client_ip(scope_spoof) == "198.51.100.7"
+    scope_cf = {
+        "headers": [
+            (b"cf-connecting-ip", b"203.0.113.9"),
+            (b"true-client-ip", b"1.2.3.4"),
+            (b"x-forwarded-for", b"1.2.3.4, 198.51.100.7"),
+        ],
+        "client": ("10.0.0.1", 12345),
+    }
+    assert server.client_ip(scope_cf) == "203.0.113.9"
+
+
+def test_rate_limiter_bounds_key_dict_under_unique_ip_flood():
+    rl = server.RateLimiter(limit=5, window=600)
+    for i in range(5200):
+        assert rl.check(f"198.51.{i // 256}.{i % 256}") == 0
+    assert len(rl.hits) <= 5000
+
+

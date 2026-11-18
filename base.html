@@ -37,7 +37,7 @@
     <meta name="twitter:image" content="{{ site_url }}/static/og-image.png">
 
     <link href="/static/tailwind.css?v={{ asset_version }}" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" integrity="sha512-9usAa10IRO0HhonpyAIVpjrylPvoDwiPUiKdWk5t3PyolY1cOd4DSE0Ga+ri4AuTroPR5aQvXU9xC6qOPnzFeg==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <script>
         window.dataLayer = window.dataLayer || [];
         function gtag(){dataLayer.push(arguments);}
@@ -50,7 +50,7 @@
             'wait_for_update': 500
         });
         gtag('js', new Date());
-        gtag('config', 'G-QL5VKVW6P7');
+        gtag('config', 'G-QL5VKVW6P7', {'cookie_flags': location.protocol === 'https:' ? 'SameSite=Lax;Secure' : 'SameSite=Lax'});
     </script>
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-QL5VKVW6P7"></script>
     {% if adsense_client_id and not noindex %}{# no ads on 404/download screens: AdSense bans ads on screens without publisher content #}
@@ -104,7 +104,7 @@
             <a href="/contact" class="py-1 px-1 hover:text-blue-600">Contact</a>
         </div>
         &copy; {{ current_year }} PureFileConverter. Built for fast, free utility.
-        <p class="mt-2 text-xs text-gray-400">As an Amazon Associate I earn from qualifying purchases. Some guides contain clearly marked affiliate links.</p>
+        <p class="mt-2 text-xs text-gray-500">As an Amazon Associate I earn from qualifying purchases. Some guides contain clearly marked affiliate links.</p>
     </footer>
     {% block scripts %}{% endblock %}
 </body>
