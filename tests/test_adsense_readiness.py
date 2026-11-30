@@ -10,7 +10,7 @@ from conftest import sitemap_paths
 HTML = {"accept": "text/html"}
 ADSENSE_JS = "adsbygoogle.js"
 
-# The 15 hand-written originals + 2 rewritten guides for tools that had none (HEIC, Compress PDF).
+# The 15 hand-written originals + 2 rewritten guides (HEIC, Compress PDF) + 4 added in v1.4.4.
 KEPT_ARTICLES = {
     "how-to-convert-pdf-to-word", "why-pdf-to-word-loses-formatting", "how-to-convert-pdf-to-word-google-docs",
     "how-to-extract-text-from-pdf", "how-to-convert-word-to-pdf", "how-to-convert-csv-to-excel",
@@ -18,6 +18,9 @@ KEPT_ARTICLES = {
     "how-to-convert-png-to-jpg", "how-to-compress-jpg-images", "how-to-resize-images-online",
     "how-to-convert-heic-to-jpg", "how-to-extract-audio-from-mp4", "how-to-convert-wav-to-mp3",
     "how-to-convert-avi-to-mp4", "is-it-safe-to-convert-files-online",
+    # v1.4.4: guides for tools that had none
+    "how-to-merge-pdf-files", "how-to-remove-image-background", "how-to-make-a-gif-from-video",
+    "how-to-create-a-qr-code",
 }
 
 
@@ -60,7 +63,7 @@ def blog_links(text: str) -> set:
     return set(re.findall(r"/blog/([a-z0-9-]+)", text))
 
 
-def test_blog_keeps_only_the_17_original_guides():
+def test_blog_lists_exactly_the_hand_written_guides():
     assert set(BLOG_ARTICLES) == KEPT_ARTICLES
 
 
@@ -71,7 +74,7 @@ def test_blog_categories_list_every_live_article_once():
 
 
 def test_removed_articles_redirect_permanently_to_a_live_page(client):
-    assert len(REMOVED_ARTICLE_REDIRECTS) == 133
+    assert len(REMOVED_ARTICLE_REDIRECTS) == 131  # 2 slugs reused by real v1.4.4 guides
     assert not set(REMOVED_ARTICLE_REDIRECTS) & set(BLOG_ARTICLES)
     for slug, target in REMOVED_ARTICLE_REDIRECTS.items():
         r = client.get(f"/blog/{slug}", headers=HTML)
@@ -256,6 +259,8 @@ ARTICLE_TOOLS = {
     "how-to-convert-heic-to-jpg": "/heic-to-jpg", "how-to-extract-audio-from-mp4": "/mp4-to-mp3",
     "how-to-convert-wav-to-mp3": "/wav-to-mp3", "how-to-convert-avi-to-mp4": "/avi-to-mp4",
     "is-it-safe-to-convert-files-online": "/",
+    "how-to-merge-pdf-files": "/merge-pdf", "how-to-remove-image-background": "/remove-background",
+    "how-to-make-a-gif-from-video": "/mp4-to-gif", "how-to-create-a-qr-code": "/qr-code-generator",
 }
 
 
@@ -700,3 +705,29 @@ def test_rate_limiter_bounds_key_dict_under_unique_ip_flood():
     assert len(rl.hits) <= 5000
 
 
+
+
+# ---------------- v1.4.4: no shared FAQ boilerplate, trust-page aliases, honest sitemap dates ----------------
+
+def test_tool_faqs_are_written_per_tool_and_not_shared():
+    seen = {}
+    for slug, tool in server.TOOLS_CONFIG.items():
+        for q, a in server.build_faqs(tool):
+            assert "{" not in q + a, (slug, q)
+            assert "per hour" not in a, slug  # the real limit is per 10 minutes
+            assert a not in seen, (slug, seen.get(a), q)
+            seen[a] = slug
+
+
+def test_common_trust_page_addresses_redirect(client):
+    for alias, target in server.LEGAL_ALIASES.items():
+        r = client.get(f"/{alias}", headers=HTML)
+        assert r.status_code == 301, alias
+        assert r.headers["location"] == server.SITE_URL + target, alias
+
+
+def test_sitemap_uses_real_lastmod_dates(client):
+    xml = client.get("/sitemap.xml").text
+    for slug, a in BLOG_ARTICLES.items():
+        assert f"/blog/{slug}</loc><lastmod>{a['date_modified']}</lastmod>" in xml, slug
+    assert len(set(re.findall(r"<lastmod>([^<]+)</lastmod>", xml))) > 1

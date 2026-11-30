@@ -68,6 +68,7 @@ DRAIN_CAP_BYTES = 64 * 1024 * 1024                       # drain oversize bodies
 SITE_URL = os.environ.get("SITE_URL", "https://purefileconverter.com").rstrip("/")
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "support@purefileconverter.com")  # same as render.yaml
 LEGAL_UPDATED = "October 26, 2026"
+SITE_CONTENT_UPDATED = "2026-11-30"                      # last edit to the homepage and tool pages (sitemap lastmod)
 
 FILE_TTL_SECONDS = 3600                                  # converted files are deleted after 1 hour
 SWEEP_INTERVAL_SECONDS = 60
@@ -1041,6 +1042,7 @@ LEGAL_PAGES = ["privacy", "terms", "contact", "about"]
 from blog_data import BLOG_ARTICLES, BLOG_CATEGORIES
 from blog_redirects import REMOVED_ARTICLE_REDIRECTS
 from tool_content import TOOL_GUIDES
+from tool_faqs import TOOL_FAQS
 
 HOME_GUIDES = [  # guides linked from the homepage "Popular guides" box
     "how-to-convert-pdf-to-word", "how-to-compress-pdf-files", "how-to-convert-heic-to-jpg",
@@ -1081,17 +1083,9 @@ def blog_article_jsonld(article: dict) -> list:
 def build_faqs(tool: dict):
     if tool.get("faqs"):  # tools that do not upload a file (browser AI, text input) need their own answers
         return list(tool["faqs"])
-    title = tool["title"]
-    return [
-        (f"Is the {title} converter really free?",
-         f"Yes. PureFileConverter is free to use with no signup and no watermarks. The only limits are a "
-         f"{MAX_UPLOAD_MB:g} MB maximum file size and a fair-use cap on the number of conversions per hour."),
-        ("Are my files private?",
-         "Files are uploaded over HTTPS, converted on our server and automatically deleted after 1 hour at the "
-         "latest (or right after you download the result). We do not share or sell your files."),
-        ("What is the maximum file size?", f"The maximum upload size is {MAX_UPLOAD_MB:g} MB per file."),
-        tool["faq"],
-    ]
+    limits = {"mb": f"{MAX_UPLOAD_MB:g}", "limit": RATE_LIMIT_MAX, "minutes": max(1, round(RATE_LIMIT_WINDOW / 60))}
+    written = [(q.format(**limits), a.format(**limits)) for q, a in TOOL_FAQS[tool["slug"]]]
+    return written + [tool["faq"]]
 
 
 def jsonld_dumps(obj) -> str:
@@ -1208,6 +1202,27 @@ async def about(request: Request):
                                    "images, audio and video.")
 
 
+# Common addresses for the trust pages that people (and reviewers) type out of habit. Each gets one
+# permanent hop to the real page instead of a 404.
+LEGAL_ALIASES = {
+    "privacy-policy": "/privacy",
+    "terms-of-service": "/terms",
+    "terms-and-conditions": "/terms",
+    "contact-us": "/contact",
+    "about-us": "/about",
+}
+
+
+def _legal_alias_redirect(target: str):
+    async def _redirect():
+        return RedirectResponse(SITE_URL + target, status_code=301)
+    return _redirect
+
+
+for _alias, _target in LEGAL_ALIASES.items():
+    app.add_api_route(f"/{_alias}", _legal_alias_redirect(_target), methods=["GET", "HEAD"], include_in_schema=False)
+
+
 @_page("/download-page")
 async def download_page(request: Request, file_id: str = "", filename: str = "converted"):
     if not FILE_ID_RE.match(file_id) or not os.path.exists(os.path.join(TEMP_DIR, file_id)):
@@ -1301,13 +1316,18 @@ def robots_txt():
 
 @app.api_route("/sitemap.xml", methods=["GET", "HEAD"], include_in_schema=False)
 def sitemap_xml():
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    paths = [("/", 1.0)] + [(f"/{slug}", 0.8) for slug in TOOLS_CONFIG] + [(f"/{p}", 0.3) for p in LEGAL_PAGES]
-    paths.append(("/blog", 0.7))
-    paths += [(f"/blog/{slug}", 0.6) for slug in BLOG_ARTICLES]
+    # Real last-changed dates, not "today" on every URL: identical dates everywhere make the sitemap look
+    # auto-generated and give crawlers no signal about what actually changed.
+    legal = datetime.strptime(LEGAL_UPDATED, "%B %d, %Y").strftime("%Y-%m-%d")
+    newest_article = max(a["date_modified"] for a in BLOG_ARTICLES.values())
+    paths = [("/", 1.0, SITE_CONTENT_UPDATED)]
+    paths += [(f"/{slug}", 0.8, SITE_CONTENT_UPDATED) for slug in TOOLS_CONFIG]
+    paths += [(f"/{p}", 0.3, legal) for p in LEGAL_PAGES]
+    paths.append(("/blog", 0.7, newest_article))
+    paths += [(f"/blog/{slug}", 0.6, a["date_modified"]) for slug, a in BLOG_ARTICLES.items()]
     urls = "".join(
-        f"  <url><loc>{SITE_URL}{p}</loc><lastmod>{today}</lastmod><priority>{pr}</priority></url>\n"
-        for p, pr in paths
+        f"  <url><loc>{SITE_URL}{p}</loc><lastmod>{lastmod}</lastmod><priority>{pr}</priority></url>\n"
+        for p, pr, lastmod in paths
     )
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '</urlset>\n')
