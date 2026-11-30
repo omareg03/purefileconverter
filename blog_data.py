@@ -1,13 +1,13 @@
 """Blog articles for PureFileConverter (v1.4, October 2026).
 
-17 hand-written guides, one per real task the site's tools solve. The article content lives in the
+21 hand-written guides, one per real task the site's tools solve (4 added in v1.4.4). The article content lives in the
 blog_posts package; this module collects it and derives the display fields the templates need.
-The 133 thin, templated articles removed in v1.4 redirect via blog_redirects.py.
+The thin, templated articles removed in v1.4 redirect via blog_redirects.py (131 now; 2 slugs were reused by real v1.4.4 guides).
 """
 import math
 from datetime import date
 
-from blog_posts import documents, images_a, images_b, media_faq, pdf_word
+from blog_posts import documents, images_a, images_b, media_faq, pdf_word, tools_guides
 
 CATEGORY_ORDER = ["Document Guides", "Image Guides", "Media Guides", "Troubleshooting", "FAQ"]
 WORDS_PER_MINUTE = 220
@@ -29,7 +29,7 @@ def _label(iso_date: str) -> str:
 
 
 BLOG_ARTICLES = {}
-for _article in pdf_word.ARTICLES + documents.ARTICLES + images_a.ARTICLES + images_b.ARTICLES + media_faq.ARTICLES:
+for _article in pdf_word.ARTICLES + documents.ARTICLES + images_a.ARTICLES + images_b.ARTICLES + media_faq.ARTICLES + tools_guides.ARTICLES:
     assert _article["slug"] not in BLOG_ARTICLES, _article["slug"]
     assert _article["category"] in CATEGORY_ORDER, _article["category"]
     BLOG_ARTICLES[_article["slug"]] = {

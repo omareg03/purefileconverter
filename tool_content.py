@@ -144,7 +144,7 @@ TOOL_GUIDES = {
             "them in and save or flatten them before merging, because fields with the same name in different "
             "files can clash.",
         ],
-        "article": None,
+        "article": "how-to-merge-pdf-files",
     },
     "split-pdf": {
         "steps": [
@@ -358,7 +358,7 @@ TOOL_GUIDES = {
             "any editor. Photos up to 25 MB can be used, and very large ones are scaled down before processing to "
             "keep your browser responsive.",
         ],
-        "article": None,
+        "article": "how-to-remove-image-background",
     },
     "qr-code-generator": {
         "steps": [
@@ -380,7 +380,7 @@ TOOL_GUIDES = {
             "scan it. Because a static code can't be edited later, double-check the link before printing menus, "
             "flyers or business cards.",
         ],
-        "article": None,
+        "article": "how-to-create-a-qr-code",
     },
     # ------------------------------------------------------------------ Media tools
     "mp4-to-mp3": {
@@ -499,7 +499,7 @@ TOOL_GUIDES = {
             "background also compress better, because the encoder can skip the parts of each frame that don't "
             "change.",
         ],
-        "article": None,
+        "article": "how-to-make-a-gif-from-video",
     },
     "gif-to-mp4": {
         "steps": [

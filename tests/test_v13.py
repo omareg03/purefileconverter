@@ -56,8 +56,8 @@ def test_tool_count_and_sitemap():
     assert len(server.TOOLS_CONFIG) == 22
 
 
-def test_sitemap_has_45_direct_urls(client):
-    assert len(sitemap_paths(client)) == 45  # v1.4: 133 thin articles pruned
+def test_sitemap_has_49_direct_urls(client):
+    assert len(sitemap_paths(client)) == 49  # v1.4: 133 thin articles pruned; v1.4.4: 4 new guides
 
 
 def test_browser_tools_do_not_claim_server_upload(client):
