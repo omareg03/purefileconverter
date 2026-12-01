@@ -547,8 +547,15 @@
   // ------------------------------------------------------------------ sign
   const sig = { dataUrl: null, color: '#111827', mode: 'draw', remember: true };
 
+  // Only ever accept a PNG data URL we wrote ourselves; anything else in storage is discarded.
+  const SIG_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
   function loadSavedSignature() {
-    try { return localStorage.getItem(SIG_KEY); } catch (e) { return null; }
+    try {
+      const v = localStorage.getItem(SIG_KEY);
+      if (v && SIG_RE.test(v) && v.length < 2000000) return v;
+      if (v) localStorage.removeItem(SIG_KEY);
+    } catch (e) { /* storage blocked */ }
+    return null;
   }
   function saveSignature(url) {
     try { if (url) localStorage.setItem(SIG_KEY, url); else localStorage.removeItem(SIG_KEY); } catch (e) { /* private mode */ }

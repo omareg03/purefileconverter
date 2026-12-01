@@ -40,7 +40,7 @@ def test_local_tool_scripts_load_only_what_they_need(client):
 
 @pytest.mark.parametrize("path", [
     "/static/local-tools.js", "/static/local-tools.css", "/static/vendor/pdf-lib-1.17.1.min.js",
-    "/static/vendor/fflate-0.8.2.min.js", "/static/vendor/pdfjs-4.10.38.min.js",
+    "/static/vendor/fflate-0.8.3.min.js", "/static/vendor/pdfjs-4.10.38.min.js",
     "/static/vendor/pdfjs-4.10.38.worker.min.js",
 ])
 def test_self_hosted_libraries_are_served(client, path):
@@ -138,3 +138,54 @@ def test_password_pages_have_labelled_inputs(client):
     html = client.get("/unlock-pdf").text
     assert 'id="pdfPassword"' in html and 'id="pdfPassword2"' not in html
     assert "formData.append('password', password)" in html
+
+
+# ---------------- Security regression tests (v1.5 pre-merge review) ----------------
+
+MALFORMED = {
+    "deep-nesting": b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R /X " + b"[" * 50000 + b"]" * 50000
+                    + b" >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF",
+    "page-tree-loop": b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages "
+                      b"/Kids [2 0 R] /Count 1 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF",
+    "huge-count": b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages "
+                  b"/Kids [] /Count 999999999 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF",
+    "garbage": b"%PDF-1.7\n" + bytes(range(256)) * 200,
+}
+
+
+@pytest.mark.parametrize("name", MALFORMED)
+@pytest.mark.parametrize("ep,data", [("protect-pdf", {"password": "goodpass"}), ("unlock-pdf", {})])
+def test_password_endpoints_reject_malformed_pdfs_cleanly(client, name, ep, data):
+    r = client.post(f"/api/convert/{ep}", files={"file": ("x.pdf", MALFORMED[name], "application/pdf")}, data=data)
+    assert r.status_code == 400, (name, ep, r.status_code)
+
+
+def test_password_endpoints_enforce_page_cap(client):
+    big = make_pdf(server.PDF_TOOLS_MAX_PAGES + 1)
+    r = client.post("/api/convert/protect-pdf", files={"file": ("big.pdf", big, "application/pdf")},
+                    data={"password": "goodpass"})
+    assert r.status_code == 400 and "too many pages" in r.json()["detail"]
+    r = client.post("/api/convert/unlock-pdf", files={"file": ("big.pdf", _encrypted("pw", pages=server.PDF_TOOLS_MAX_PAGES + 1),
+                                                                "application/pdf")}, data={"password": "pw"})
+    assert r.status_code == 400 and "too many pages" in r.json()["detail"]
+
+
+def test_password_endpoints_sanitize_download_names(client):
+    for evil in ("<img src=x onerror=alert(1)>.pdf", "../../../../etc/passwd.pdf"):
+        r = client.post("/api/convert/unlock-pdf", files={"file": (evil, _encrypted("pw"), "application/pdf")},
+                        data={"password": "pw"})
+        name = r.json()["filename"]
+        assert "<" not in name and "/" not in name and ".." not in name, name
+
+
+def test_unicode_password_round_trip(client):
+    pw = "пароль🔒密码"
+    r = client.post("/api/convert/protect-pdf", files={"file": ("u.pdf", make_pdf(1), "application/pdf")},
+                    data={"password": pw})
+    assert PdfReader(io.BytesIO(download(client, r.json()))).decrypt(pw)
+
+
+def test_saved_signature_is_validated_before_use(client):
+    js = client.get("/static/local-tools.js").text
+    assert "SIG_RE.test(v)" in js and "data:image\\/png;base64" in js
+    assert "innerHTML" not in js and "eval(" not in js
