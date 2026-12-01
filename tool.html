@@ -157,7 +157,7 @@
             {% if tool.guide %}
             <!-- Long-form help: how to use it, what happens to the file, honest limits -->
             <section class="mt-8 bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
-                <h2 class="text-xl font-bold text-gray-800 mb-3">How to use the {{ tool.title }} tool</h2>
+                <h2 id="how-to" class="text-xl font-bold text-gray-800 mb-3">How to use the {{ tool.title }} tool</h2>
                 <div class="page-prose">
                     <ol>
                         {% for step in tool.guide.steps %}<li>{{ step }}</li>

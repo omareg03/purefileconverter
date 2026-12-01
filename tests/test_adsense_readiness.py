@@ -23,6 +23,7 @@ KEPT_ARTICLES = {
     "how-to-create-a-qr-code",
     # v1.5: free-tools explainer
     "free-pdf-tools-no-subscription",
+    "how-to-sign-a-pdf", "how-to-password-protect-a-pdf", "how-to-split-a-pdf",
 }
 
 
@@ -264,6 +265,8 @@ ARTICLE_TOOLS = {
     "how-to-merge-pdf-files": "/merge-pdf", "how-to-remove-image-background": "/remove-background",
     "how-to-make-a-gif-from-video": "/mp4-to-gif", "how-to-create-a-qr-code": "/qr-code-generator",
     "free-pdf-tools-no-subscription": "/merge-pdf",
+    "how-to-sign-a-pdf": "/sign-pdf", "how-to-password-protect-a-pdf": "/protect-pdf",
+    "how-to-split-a-pdf": "/split-pdf",
 }
 
 

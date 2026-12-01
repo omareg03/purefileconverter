@@ -69,6 +69,12 @@ SITE_URL = os.environ.get("SITE_URL", "https://purefileconverter.com").rstrip("/
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "support@purefileconverter.com")  # same as render.yaml
 LEGAL_UPDATED = "October 26, 2026"
 SITE_CONTENT_UPDATED = "2026-12-01"                      # last edit to the homepage and tool pages (sitemap lastmod)
+# IndexNow (Bing, Yahoo, DuckDuckGo, Yandex, Seznam, Naver): the key is public by design. It is served at
+# /<key>.txt so the engines can confirm the site owns the URLs that scripts/indexnow_submit.py sends them.
+INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY", "4d2d5f1bd4dc4754c0a916e6cf7cadb0")
+# Optional ownership tags for Google Search Console / Bing Webmaster Tools (the "HTML tag" method).
+GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
+BING_SITE_VERIFICATION = os.environ.get("BING_SITE_VERIFICATION", "").strip()
 
 FILE_TTL_SECONDS = 3600                                  # converted files are deleted after 1 hour
 SWEEP_INTERVAL_SECONDS = 60
@@ -1273,6 +1279,14 @@ TOOLS_BY_CATEGORY = [
 ]
 templates.env.globals["tools_by_category"] = TOOLS_BY_CATEGORY
 templates.env.globals["tools_count"] = len(TOOLS_CONFIG)
+templates.env.globals.update(
+    google_site_verification=GOOGLE_SITE_VERIFICATION,
+    bing_site_verification=BING_SITE_VERIFICATION,
+    # Site-wide links to the most searched tools: every page, including each guide, passes them link equity.
+    footer_tools=[(s, TOOLS_CONFIG[s]["title"]) for s in (
+        "merge-pdf", "compress-pdf", "pdf-to-word", "sign-pdf", "split-pdf", "heic-to-jpg",
+        "remove-background", "mp4-to-mp3", "qr-code-generator") if s in TOOLS_CONFIG],
+)
 
 LEGAL_PAGES = ["privacy", "terms", "contact", "about"]
 
@@ -1294,6 +1308,11 @@ for _slug, _guide in TOOL_GUIDES.items():  # long-form, tool-specific help rende
     _article = _guide.get("article")
     TOOLS_CONFIG[_slug]["guide"] = {**_guide, "article_title": BLOG_ARTICLES[_article]["title"] if _article else None}
 
+ORG_ID = SITE_URL + "/#organization"   # one entity every page points to, so engines merge the signals
+WEBSITE_ID = SITE_URL + "/#website"
+AUTHOR = {"@type": "Person", "name": "Omy Grace", "url": SITE_URL + "/about"}
+
+
 def blog_article_jsonld(article: dict) -> list:
     url = f"{SITE_URL}/blog/{article['slug']}"
     image = next((b["src"] for b in article["content_blocks"] if b["type"] == "image"), "/static/og-image.png")
@@ -1313,12 +1332,25 @@ def blog_article_jsonld(article: dict) -> list:
         },
         "publisher": {
             "@type": "Organization",
+            "@id": ORG_ID,
             "name": "PureFileConverter",
             "logo": {"@type": "ImageObject", "url": SITE_URL + "/static/logo-512.svg", "width": 512, "height": 512},
         },
         "mainEntityOfPage": {"@type": "WebPage", "@id": url},
+        "isPartOf": {"@id": WEBSITE_ID},
+        "inLanguage": "en",
+        "about": {"@type": "Thing", "name": article["tool_name"]},
     }
-    return [jsonld_dumps(article_schema)]
+    breadcrumb = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "PureFileConverter", "item": SITE_URL + "/"},
+            {"@type": "ListItem", "position": 2, "name": "Blog", "item": SITE_URL + "/blog"},
+            {"@type": "ListItem", "position": 3, "name": article["title"], "item": url},
+        ],
+    }
+    return [jsonld_dumps(article_schema), jsonld_dumps(breadcrumb)]
 
 
 def build_faqs(tool: dict):
@@ -1345,7 +1377,27 @@ def tool_jsonld(tool: dict, faqs):
         "operatingSystem": "Any (web browser)",
         "isAccessibleForFree": True,
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+        "browserRequirements": "Requires JavaScript and a modern web browser.",
+        "inLanguage": "en",
+        "publisher": {"@id": ORG_ID},
+        "isPartOf": {"@id": WEBSITE_ID},
     }
+    blocks = [webapp]
+    guide = tool.get("guide") or {}
+    if guide.get("steps"):  # the same steps the page shows under "How to use the ... tool"
+        blocks.append({
+            "@context": "https://schema.org",
+            "@type": "HowTo",
+            "name": f"How to use the {tool['title']} tool",
+            "description": tool["intro"],
+            "totalTime": "PT1M",
+            "estimatedCost": {"@type": "MonetaryAmount", "currency": "USD", "value": "0"},
+            "tool": {"@type": "HowToTool", "name": "A web browser"},
+            "step": [
+                {"@type": "HowToStep", "position": i, "name": f"Step {i}", "text": text, "url": f"{url}#how-to"}
+                for i, text in enumerate(guide["steps"], 1)
+            ],
+        })
     faq = {
         "@context": "https://schema.org",
         "@type": "FAQPage",
@@ -1362,7 +1414,7 @@ def tool_jsonld(tool: dict, faqs):
             {"@type": "ListItem", "position": 2, "name": tool["title"], "item": url},
         ],
     }
-    return [jsonld_dumps(webapp), jsonld_dumps(faq), jsonld_dumps(breadcrumb)]
+    return [jsonld_dumps(b) for b in blocks + [faq, breadcrumb]]
 
 
 # --------------------------------------------------------------------------- #
@@ -1373,13 +1425,30 @@ def _page(path: str):
     return app.api_route(path, methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False)
 
 
+def tools_item_list() -> dict:
+    """Every tool as an ordered list, so engines see the full catalogue from the homepage alone."""
+    return {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": "Free online file conversion tools",
+        "numberOfItems": len(TOOLS_CONFIG),
+        "itemListElement": [
+            {"@type": "ListItem", "position": i, "name": t["title"], "url": f"{SITE_URL}/{t['slug']}"}
+            for i, t in enumerate(TOOLS_CONFIG.values(), 1)
+        ],
+    }
+
+
 @_page("/")
 async def read_index(request: Request):
     website = {
         "@context": "https://schema.org",
         "@type": "WebSite",
+        "@id": WEBSITE_ID,
         "name": "PureFileConverter",
         "url": SITE_URL + "/",
+        "inLanguage": "en",
+        "publisher": {"@id": ORG_ID},
         "description": "Free online file converter for documents, images, audio and video.",
         "potentialAction": {
             "@type": "SearchAction",
@@ -1390,8 +1459,11 @@ async def read_index(request: Request):
     org = {
         "@context": "https://schema.org",
         "@type": "Organization",
+        "@id": ORG_ID,
         "name": "PureFileConverter",
         "url": SITE_URL,
+        "email": CONTACT_EMAIL,
+        "founder": AUTHOR,
         "logo": {"@type": "ImageObject", "url": SITE_URL + "/static/logo-512.svg", "width": 512, "height": 512},
         "description": "Free online file converter and PDF tools for documents, images, audio and video. "
                        "No signup, no watermarks.",
@@ -1411,7 +1483,7 @@ async def read_index(request: Request):
         page_title="Free Online File Converter & PDF Tools | PureFileConverter",
         page_description=f"Free online file converter and PDF tools: merge, split and compress PDF, PDF to Word, "
                          f"HEIC to JPG, MP4 to MP3 and more — {len(TOOLS_CONFIG)} tools, no signup, no watermark.",
-        jsonld_blocks=[jsonld_dumps(website), jsonld_dumps(org)],
+        jsonld_blocks=[jsonld_dumps(website), jsonld_dumps(org), jsonld_dumps(tools_item_list())],
         home_guides=[BLOG_ARTICLES[s] for s in HOME_GUIDES],
         guides_count=len(BLOG_ARTICLES),
     )
@@ -1496,63 +1568,31 @@ def health():
     return {"status": "ok", "ffmpeg": bool(FFMPEG_PATH), "libreoffice": bool(SOFFICE_PATH)}
 
 
+# Search and AI answer-engine crawlers welcomed by name. Being listed here does not change what they may
+# crawl (the * group already allows it); it stops a future blanket rule from blocking them by accident and
+# documents the intent. Training-only crawlers are included too: being in a model's training data is how
+# the site gets recommended in answers that don't browse.
+AI_CRAWLERS = [
+    "GPTBot", "OAI-SearchBot", "ChatGPT-User",              # OpenAI: training, ChatGPT search, live browsing
+    "ClaudeBot", "Claude-SearchBot", "Claude-User", "anthropic-ai",
+    "PerplexityBot", "Perplexity-User",
+    "Google-Extended", "Applebot", "Applebot-Extended",      # Gemini / AI Overviews opt-in, Apple Intelligence
+    "Bingbot", "DuckAssistBot", "Amazonbot", "meta-externalagent", "MistralAI-User", "cohere-ai", "CCBot",
+]
+
+
 @app.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
 def robots_txt():
-    body = (
-        # Default: allow all crawlers to access everything except API + download
-        "User-agent: *\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "Disallow: /download-page\n"
-        "\n"
-        # Explicitly welcome AI search/retrieval bots (cited in ChatGPT, Perplexity, Claude, Google AI)
-        "User-agent: GPTBot\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: OAI-SearchBot\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: ChatGPT-User\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: PerplexityBot\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: Perplexity-User\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: ClaudeBot\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: Claude-SearchBot\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: Google-Extended\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: CCBot\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: Applebot-Extended\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        "User-agent: anthropic-ai\n"
-        "Allow: /\n"
-        "Disallow: /api/\n"
-        "\n"
-        f"Sitemap: {SITE_URL}/sitemap.xml\n"
-    )
+    disallow = "Disallow: /api/\nDisallow: /download-page\n"
+    groups = "".join(f"User-agent: {bot}\nAllow: /\n{disallow}\n" for bot in AI_CRAWLERS)
+    body = f"User-agent: *\nAllow: /\n{disallow}\n{groups}Sitemap: {SITE_URL}/sitemap.xml\n"
     return PlainTextResponse(body)
+
+
+if INDEXNOW_KEY:  # a literal path, so it can never shadow /ads.txt, /llms.txt or a tool page
+    @app.api_route(f"/{INDEXNOW_KEY}.txt", methods=["GET", "HEAD"], include_in_schema=False)
+    def indexnow_key_file():
+        return PlainTextResponse(INDEXNOW_KEY)
 
 
 @app.api_route("/sitemap.xml", methods=["GET", "HEAD"], include_in_schema=False)
@@ -1587,62 +1627,114 @@ def ads_txt():
 # llms.txt — AI crawler navigation file (community standard, like sitemap for LLMs)
 # --------------------------------------------------------------------------- #
 
+# One-line, fact-checked summaries used by llms.txt. A tool without an entry falls back to its description,
+# so a new tool is never missing from the file.
+LLMS_TOOL_SUMMARIES = {
+    "pdf-to-word": 'Convert PDF files into editable DOCX documents.',
+    "word-to-pdf": 'Convert DOC and DOCX files to PDF.',
+    "csv-to-excel": 'Convert CSV files to styled XLSX workbooks.',
+    "excel-to-pdf": 'Convert Excel spreadsheets to print-ready PDF.',
+    "pdf-to-jpg": 'Convert every PDF page to a 150 DPI JPG image (ZIP for multi-page).\\n',
+    "merge-pdf": 'Combine any number of PDFs, drag to reorder; runs in the browser (no upload, no size limit).',
+    "split-pdf": 'Extract pages or split every page into its own PDF; runs in the browser.',
+    "compress-pdf": 'Reduce PDF file size for email and uploads.',
+    "rotate-pdf": 'Rotate all PDF pages 90, 180 or 270 degrees permanently; runs in the browser.',
+    "organize-pdf": 'Reorder, rotate and delete individual pages with thumbnails; runs in the browser.',
+    "sign-pdf": 'Draw or type a signature and place it on any page; runs in the browser, signature stays on the device.',
+    "protect-pdf": 'Add an AES-256 password to a PDF.',
+    "unlock-pdf": 'Remove a known password or print/copy restrictions from a PDF.\\n',
+    "image-converter": 'Convert between JPG, PNG and WebP.',
+    "image-to-pdf": 'Combine JPG, PNG and WebP images into one PDF in any order; runs in the browser.',
+    "image-resizer": 'Resize images to exact dimensions.',
+    "compress-image": 'Compress JPG, PNG and WebP images with a quality setting; runs in the browser.',
+    "heic-to-jpg": 'Convert iPhone HEIC/HEIF photos to JPG.',
+    "remove-background": 'Free AI background remover; runs in the browser (no upload) and exports a transparent PNG.',
+    "qr-code-generator": 'Create static, never-expiring QR codes for links, text or Wi-Fi as a ~1000 px PNG.\\n',
+    "mp4-to-mp3": 'Extract audio from MP4 video.',
+    "wav-to-mp3": 'Convert WAV audio to MP3.',
+    "avi-to-mp4": 'Convert AVI video to MP4 (H.264).',
+    "mp3-to-mp4": 'Create a static video from an MP3 audio file.',
+    "mp4-to-gif": 'Turn a short video clip into an animated GIF.',
+    "gif-to-mp4": 'Convert animated GIFs to small H.264 MP4 videos (first 30 s, up to 720 px).\\n',
+}
+
+
+def _llms_tool_line(tool: dict) -> str:
+    summary = LLMS_TOOL_SUMMARIES.get(tool["slug"]) or tool["description"]
+    return f"- [{tool['title']}]({SITE_URL}/{tool['slug']}): {summary}\n"
+
+
+def _llms_key_facts() -> str:
+    """Short, quotable facts. Answer engines lift sentences like these almost verbatim, so each must be true."""
+    local = [t["title"] for t in TOOLS_CONFIG.values() if t.get("client_side")]
+    return (
+        "## Key facts\n"
+        "- Price: every tool is free. No account, no email, no credit card, no trial and no watermark.\n"
+        f"- Browser-only tools (the file never leaves the device, no size cap): {', '.join(local)}.\n"
+        f"- Server tools: files are sent over HTTPS, limited to {MAX_UPLOAD_MB:g} MB and "
+        f"{RATE_LIMIT_MAX} conversions per {max(1, round(RATE_LIMIT_WINDOW / 60))} minutes, and deleted after "
+        "download or within 1 hour at the latest.\n"
+        "- Works in any modern browser on Windows, macOS, Linux, Android, iPhone and Chromebook. Nothing to install.\n"
+        "- Funded by ads and clearly labelled affiliate links; there is no paid plan.\n"
+        f"- Run by one independent developer (see {SITE_URL}/about). Contact: {CONTACT_EMAIL}.\n\n"
+    )
+
+
 @app.api_route("/llms.txt", methods=["GET", "HEAD"], include_in_schema=False)
 def llms_txt():
     """Plain-text Markdown file that tells AI crawlers what the site covers and
     which pages carry the most signal. Modeled on the answer.ai llms.txt spec."""
-    tool_lines = "\n".join(
-        f"- [{t['title']}]({SITE_URL}/{slug}): {t['description']}"
-        for slug, t in TOOLS_CONFIG.items()
+    tools = "".join(
+        f"## {cat['name']}\n" + "".join(_llms_tool_line(t) for t in cat["tools"]) + "\n"
+        for cat in TOOLS_BY_CATEGORY
     )
     body = (
         f"# PureFileConverter\n\n"
-        f"> Free online file converter for documents, images, audio and video. "
-        f"No signup, no watermarks. Files are automatically deleted after 1 hour. "
+        f"> Free online file converter and PDF tools for documents, images, audio and video. "
+        f"No signup, no watermarks. Uploaded files are automatically deleted within 1 hour, and many tools run "
+        f"entirely in the browser without uploading anything. "
         f"{len(TOOLS_CONFIG)} dedicated conversion tools and {len(BLOG_ARTICLES)} in-depth conversion guides.\n\n"
-        f"## Document Tools\n"
-        f"- [PDF to Word]({SITE_URL}/pdf-to-word): Convert PDF files into editable DOCX documents.\n"
-        f"- [Word to PDF]({SITE_URL}/word-to-pdf): Convert DOC and DOCX files to PDF.\n"
-        f"- [CSV to Excel]({SITE_URL}/csv-to-excel): Convert CSV files to styled XLSX workbooks.\n"
-        f"- [Excel to PDF]({SITE_URL}/excel-to-pdf): Convert Excel spreadsheets to print-ready PDF.\n"
-        f"- [PDF to JPG]({SITE_URL}/pdf-to-jpg): Convert every PDF page to a 150 DPI JPG image (ZIP for multi-page).\n\n"
-        f"## PDF Tools\n"
-        f"- [Merge PDF]({SITE_URL}/merge-pdf): Combine any number of PDFs, drag to reorder; runs in the browser (no upload, no size limit).\n"
-        f"- [Split PDF]({SITE_URL}/split-pdf): Extract pages or split every page into its own PDF; runs in the browser.\n"
-        f"- [Compress PDF]({SITE_URL}/compress-pdf): Reduce PDF file size for email and uploads.\n"
-        f"- [Rotate PDF]({SITE_URL}/rotate-pdf): Rotate all PDF pages 90, 180 or 270 degrees permanently; runs in the browser.\n"
-        f"- [Organize PDF]({SITE_URL}/organize-pdf): Reorder, rotate and delete individual pages with thumbnails; runs in the browser.\n"
-        f"- [Sign PDF]({SITE_URL}/sign-pdf): Draw or type a signature and place it on any page; runs in the browser, signature stays on the device.\n"
-        f"- [Protect PDF]({SITE_URL}/protect-pdf): Add an AES-256 password to a PDF.\n"
-        f"- [Unlock PDF]({SITE_URL}/unlock-pdf): Remove a known password or print/copy restrictions from a PDF.\n\n"
-        f"## Image Tools\n"
-        f"- [Image Converter]({SITE_URL}/image-converter): Convert between JPG, PNG and WebP.\n"
-        f"- [Image to PDF]({SITE_URL}/image-to-pdf): Combine JPG, PNG and WebP images into one PDF in any order; runs in the browser.\n"
-        f"- [Image Resizer]({SITE_URL}/image-resizer): Resize images to exact dimensions.\n"
-        f"- [Compress Image]({SITE_URL}/compress-image): Compress JPG, PNG and WebP images with a quality setting; runs in the browser.\n"
-        f"- [HEIC to JPG]({SITE_URL}/heic-to-jpg): Convert iPhone HEIC/HEIF photos to JPG.\n"
-        f"- [Remove Background]({SITE_URL}/remove-background): Free AI background remover; runs in the browser (no upload) and exports a transparent PNG.\n"
-        f"- [QR Code Generator]({SITE_URL}/qr-code-generator): Create static, never-expiring QR codes for links, text or Wi-Fi as a ~1000 px PNG.\n\n"
-        f"## Media Tools\n"
-        f"- [MP4 to MP3]({SITE_URL}/mp4-to-mp3): Extract audio from MP4 video.\n"
-        f"- [WAV to MP3]({SITE_URL}/wav-to-mp3): Convert WAV audio to MP3.\n"
-        f"- [AVI to MP4]({SITE_URL}/avi-to-mp4): Convert AVI video to MP4 (H.264).\n"
-        f"- [MP3 to MP4]({SITE_URL}/mp3-to-mp4): Create a static video from an MP3 audio file.\n"
-        f"- [MP4 to GIF]({SITE_URL}/mp4-to-gif): Turn a short video clip into an animated GIF.\n"
-        f"- [GIF to MP4]({SITE_URL}/gif-to-mp4): Convert animated GIFs to small H.264 MP4 videos (first 30 s, up to 720 px).\n\n"
+        + _llms_key_facts() + tools +
         f"## Blog & Guides\n"
         f"- [Blog]({SITE_URL}/blog): File conversion guides and tutorials.\n"
         + "".join(f"- [{a['title']}]({SITE_URL}/blog/{slug}): {a['description']}\n" for slug, a in BLOG_ARTICLES.items())
         + "\n"
         f"## Site Pages\n"
-        f"- [About]({SITE_URL}/about): About PureFileConverter.\n"
+        f"- [About]({SITE_URL}/about): Who runs PureFileConverter and how the tools work.\n"
         f"- [Privacy Policy]({SITE_URL}/privacy): How files are handled and deleted.\n"
         f"- [Terms of Service]({SITE_URL}/terms): Terms for using the free converter.\n"
         f"- [Contact]({SITE_URL}/contact): Contact PureFileConverter.\n\n"
         f"## Optional\n"
+        f"- [Full text for AI assistants]({SITE_URL}/llms-full.txt): Every tool's how-to steps, details and FAQ in one file.\n"
         f"- [Sitemap]({SITE_URL}/sitemap.xml): XML sitemap for search engines.\n"
     )
     return PlainTextResponse(body, media_type="text/plain")
+
+
+@app.api_route("/llms-full.txt", methods=["GET", "HEAD"], include_in_schema=False)
+def llms_full_txt():
+    """The help text of every tool page in one Markdown file, so an assistant can answer "how do I ..." questions
+    about the site accurately without crawling 26 pages. Same words as the pages, nothing extra."""
+    parts = [
+        "# PureFileConverter: full tool reference\n\n"
+        f"> {len(TOOLS_CONFIG)} free online file tools. Source: {SITE_URL}. Index: {SITE_URL}/llms.txt\n\n",
+        _llms_key_facts(),
+    ]
+    for cat in TOOLS_BY_CATEGORY:
+        parts.append(f"# {cat['name']}\n\n")
+        for tool in cat["tools"]:
+            parts.append(f"## {tool['title']}\n\nURL: {SITE_URL}/{tool['slug']}\n\n{tool['intro']}\n\n")
+            guide = tool.get("guide") or {}
+            if guide.get("steps"):
+                parts.append("### How to use it\n" + "".join(f"{i}. {st}\n" for i, st in enumerate(guide["steps"], 1)) + "\n")
+            for para in guide.get("body", []):
+                parts.append(para + "\n\n")
+            if guide.get("article"):
+                parts.append(f"In-depth guide: {SITE_URL}/blog/{guide['article']}\n\n")
+            faqs = build_faqs(tool)
+            if faqs:
+                parts.append("### FAQ\n" + "".join(f"**{q}**\n{a}\n\n" for q, a in faqs))
+    return PlainTextResponse("".join(parts), media_type="text/plain")
 
 
 FAVICON_SVG = (
@@ -2437,6 +2529,20 @@ async def blog_index(request: Request):
         categories.append((cat_name, articles))
     return render(
         request, "blog_index.html", categories=categories,
+        jsonld_blocks=[jsonld_dumps({
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            "name": "PureFileConverter Blog",
+            "url": SITE_URL + "/blog",
+            "isPartOf": {"@id": WEBSITE_ID},
+            "mainEntity": {
+                "@type": "ItemList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": i, "name": a["title"], "url": f"{SITE_URL}/blog/{slug}"}
+                    for i, (slug, a) in enumerate(BLOG_ARTICLES.items(), 1)
+                ],
+            },
+        })],
         page_title="Blog — File Conversion Guides & Tutorials | PureFileConverter",
         page_description="Free guides on converting PDF, Word, Excel, images, audio and video. "
                          "Learn the best free methods for every file format with step-by-step tutorials.",
@@ -2465,7 +2571,7 @@ async def blog_article(request: Request, article_slug: str):
             break
     return render(
         request, "blog_article.html", **article, related_articles=related[:3],
-        jsonld_blocks=blog_article_jsonld(article),
+        jsonld_blocks=blog_article_jsonld(article), og_type="article",
         page_title=f"{article['title']} | PureFileConverter",
         page_description=article["description"],
     )
