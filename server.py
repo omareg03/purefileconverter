@@ -68,7 +68,7 @@ DRAIN_CAP_BYTES = 64 * 1024 * 1024                       # drain oversize bodies
 SITE_URL = os.environ.get("SITE_URL", "https://purefileconverter.com").rstrip("/")
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "support@purefileconverter.com")  # same as render.yaml
 LEGAL_UPDATED = "October 26, 2026"
-SITE_CONTENT_UPDATED = "2026-11-30"                      # last edit to the homepage and tool pages (sitemap lastmod)
+SITE_CONTENT_UPDATED = "2026-12-01"                      # last edit to the homepage and tool pages (sitemap lastmod)
 
 FILE_TTL_SECONDS = 3600                                  # converted files are deleted after 1 hour
 SWEEP_INTERVAL_SECONDS = 60
@@ -640,7 +640,7 @@ class CachedStaticFiles(StaticFiles):
 app.mount("/static", CachedStaticFiles(directory=STATIC_DIR), name="static")
 
 templates = Jinja2Templates(directory=BASE_DIR)
-ASSET_VERSION = "1.4.3"
+ASSET_VERSION = "1.5.0"
 templates.env.globals.update(
     site_url=SITE_URL,
     asset_version=ASSET_VERSION,
@@ -1017,6 +1017,247 @@ TOOLS_CONFIG = {
     },
 }
 
+# --------------------------------------------------------------------------- #
+# v1.5: tools that run entirely in the visitor's browser ("no upload")
+# --------------------------------------------------------------------------- #
+# Competitor reviews (Smallpdf, iLovePDF, CloudConvert, ...) mostly complain about daily limits, size caps,
+# slow uploads and privacy. These tools avoid all four: pdf-lib / pdf.js run in the browser (static/local-tools.js),
+# so nothing is uploaded and our server's size and rate limits don't apply. The /api/convert endpoints for
+# merge, split, rotate, image-to-pdf and compress-image stay in place for compatibility.
+
+TOOLS_CONFIG["merge-pdf"].update({
+    "client_side": "local", "local_mode": "merge", "endpoint": "",
+    "meta": "Merge PDF files free, right in your browser. Combine any number of PDFs, drag to set the order — "
+            "no upload, no size limit, no signup, no watermark.",
+    "intro": "Combine PDF files into one document without uploading them anywhere. Add as many PDFs as you like, "
+             "drag them into the right order and click Merge. Everything happens inside your web browser, so "
+             "there is no file size cap, no daily limit and nothing for anyone else to see. Perfect for scanned "
+             "pages, invoices, reports or job application documents.",
+    "faq": ("How do I change the order of the files?",
+            "After you add the PDFs, drag them up or down in the list, or use the arrow buttons next to each "
+            "file. The merged PDF follows the order shown, from top to bottom."),
+    "faqs": [
+        ("Is merging PDFs really free and unlimited?",
+         "Yes. There's no signup, no watermark, no daily limit and no cap on the number of files. The merge runs "
+         "on your own device, so the only practical limit is your computer's or phone's memory."),
+        ("Are my PDFs uploaded to a server?",
+         "No. The files are read and combined by your web browser, and the merged PDF is created on your device. "
+         "Nothing is sent to PureFileConverter or anyone else, which makes it a good fit for tax forms and contracts."),
+        ("How do I change the order of the files?",
+         "After you add the PDFs, drag them up or down in the list, or use the arrow buttons next to each file. "
+         "The merged PDF follows the order shown, from top to bottom."),
+        ("Can I merge password-protected PDFs?",
+         "Not directly. Remove the password first with the free Unlock PDF tool (you need to know the password), "
+         "then merge the unlocked copy."),
+    ],
+})
+TOOLS_CONFIG["split-pdf"].update({
+    "client_side": "local", "local_mode": "split", "endpoint": "",
+    "meta": "Split a PDF free in your browser. Extract the pages you need or save every page as its own PDF — "
+            "no upload, no size limit, no signup.",
+    "intro": "Split a PDF into separate files or pull out just the pages you need, without uploading it. Leave the "
+             "page box empty to save every page as its own PDF (downloaded together as a ZIP), or type pages such "
+             "as 1-3, 5 to build one new PDF from them. The work happens in your browser, so even big documents "
+             "stay private and there is no size limit.",
+    "faqs": [
+        ("Can I split a PDF for free without uploading it?",
+         "Yes. The PDF is opened and split by your own web browser, so it never leaves your device. There's no "
+         "account, no watermark and no limit on file size or number of pages."),
+        ("How do I extract only certain pages?",
+         "Type the pages you want in the page box before clicking Split PDF, for example 2 for a single page, "
+         "1-3 for a range, or 1-3, 7, 10-12 for a mix. Those pages are saved, in that order, into one new PDF."),
+        ("What do I get if I leave the page box empty?",
+         "Every page becomes its own PDF, and they are bundled into one ZIP file named after your document so "
+         "they're easy to download and keep in order."),
+        ("Is my original PDF changed?",
+         "No. Splitting creates new files and never touches the PDF on your device."),
+    ],
+})
+TOOLS_CONFIG["rotate-pdf"].update({
+    "client_side": "local", "local_mode": "rotate", "endpoint": "",
+    "meta": "Rotate PDF pages free in your browser. Turn every page 90°, 180° or 270° and save the fixed PDF — "
+            "no upload, no size limit, no signup.",
+    "intro": "Fix sideways or upside-down PDFs permanently, without uploading them. Choose 90° clockwise, 180° or "
+             "270°, pick the file, and every page is rotated and saved, so the document opens the right way up on "
+             "any device, printer or viewer. To turn only some pages, use Organize PDF instead.",
+    "faqs": [
+        ("Is rotating a PDF free and private?",
+         "Yes. The rotation happens inside your browser, so the PDF is never uploaded. It's free with no signup, "
+         "no watermark and no file size limit."),
+        ("Is the rotation permanent?",
+         "Yes. The new angle is saved into the PDF, so it opens correctly in Adobe Reader, Chrome, Edge, Preview, "
+         "phones and printers. The page content isn't re-rendered, so quality is unchanged."),
+        ("Can I rotate just one page?",
+         "This tool turns every page by the same amount. To rotate, move or delete individual pages, open the "
+         "free Organize PDF tool, which shows a preview of every page."),
+    ],
+})
+TOOLS_CONFIG["image-to-pdf"].update({
+    "client_side": "local", "local_mode": "images-to-pdf", "endpoint": "", "multi_file": True,
+    "has_page_size": True, "drop_text": "Drag & Drop your images here",
+    "seo_title": "JPG to PDF – Combine Images into One PDF Free",
+    "meta": "Turn JPG, PNG and WebP images into one PDF, free. Drag to reorder the pages, pick A4, Letter or "
+            "image size — no upload, no limit, no watermark.",
+    "description": "Combine photos and images into one PDF, in the order you choose.",
+    "intro": "Turn one picture or a whole stack of them into a single PDF. Add JPG, PNG or WebP images, drag the "
+             "thumbnails into the order you want, choose a page size and download the PDF. Everything runs in "
+             "your browser, so photos of IDs, receipts and signed pages are never uploaded.",
+    "faq": ("Can I combine several images into one PDF?",
+            "Yes. Select or drop as many images as you like; each one becomes a page. Drag the thumbnails, or use "
+            "the arrow buttons, to put them in order before you create the PDF."),
+    "faqs": [
+        ("Can I combine several images into one PDF?",
+         "Yes. Select or drop as many images as you like; each one becomes a page. Drag the thumbnails, or use the "
+         "arrow buttons, to put them in order before you create the PDF."),
+        ("Are my photos uploaded?",
+         "No. The PDF is built by your web browser, so pictures of IDs, receipts or documents never leave your "
+         "phone or computer."),
+        ("Which page size should I pick?",
+         "Choose A4 or US Letter when the PDF will be printed or uploaded to a form; each image is centered with a "
+         "small margin and turned to landscape when it's wider than tall. Same as each image makes every page "
+         "exactly the shape of its picture."),
+        ("Why does my photo come out the right way up?",
+         "Phones store the camera angle separately from the picture. The tool reads that setting, so portrait "
+         "photos aren't turned sideways in the PDF."),
+    ],
+})
+TOOLS_CONFIG["compress-image"].update({
+    "client_side": "local", "local_mode": "compress-image", "endpoint": "",
+    "accept": "image/png, image/jpeg, image/webp",
+    "meta": "Compress JPG, PNG and WebP images free in your browser. Reduce image size with a quality slider — "
+            "no upload, no size limit, no watermark.",
+    "intro": "Reduce the file size of JPG, PNG and WebP images by lowering the quality setting, right in your "
+             "browser. Your picture is never uploaded, there is no file size cap, and you see exactly how much "
+             "smaller it got. Smaller images load faster and fit under email and upload-form limits.",
+    "faqs": [
+        ("Is image compression free and private?",
+         "Yes. The image is compressed by your own web browser, so it never leaves your device. No signup, no "
+         "watermark and no file size limit."),
+        ("What quality setting should I use?",
+         "Values between 60 and 80 usually give a big size reduction with little visible loss. Lower values make "
+         "smaller files but look more compressed. The result tells you the old and new size."),
+        ("Can I compress PNG files?",
+         "Yes. PNG has no quality setting of its own, so PNG pictures are saved as a JPG at the quality you choose. "
+         "Transparent areas become white, so keep the original PNG for logos that need a see-through background."),
+    ],
+})
+
+# New PDF tools (v1.5)
+TOOLS_CONFIG.update({
+    "organize-pdf": {
+        "category": "PDF Tools",
+        "title": "Organize PDF",
+        "seo_title": "Organize PDF Pages Free – Reorder, Rotate & Delete Pages",
+        "meta": "Reorder, rotate and delete PDF pages free with page previews. Drag pages into place — runs in "
+                "your browser, no upload, no signup, no watermark.",
+        "accept": ".pdf,application/pdf",
+        "description": "Drag PDF pages into a new order, rotate single pages or delete the ones you don't need.",
+        "intro": "See every page of your PDF as a thumbnail, then drag pages into a new order, turn individual "
+                 "pages the right way up and delete blank or unwanted ones. When it looks right, save a clean new "
+                 "PDF. The previews and the new file are made inside your browser, so the document is never uploaded.",
+        "faq": ("Can I undo a change?",
+                "Nothing is saved until you click Save PDF, and your original file is never modified. If you make "
+                "a mistake, click the X next to the file name and open it again to start fresh."),
+        "faqs": [
+            ("Is Organize PDF free?",
+             "Yes. Reorder, rotate and delete pages as often as you like with no signup, no watermark and no page "
+             "or size limit."),
+            ("Is my PDF uploaded to see the previews?",
+             "No. The page thumbnails are drawn by your browser with the open-source pdf.js engine, the same one "
+             "Firefox uses to show PDFs. The file stays on your device the whole time."),
+            ("How do I move a page?",
+             "Drag its thumbnail to the new spot, or use the left and right arrow buttons under it. The number on "
+             "each card shows its new position and where it was before."),
+            ("Can I undo a change?",
+             "Nothing is saved until you click Save PDF, and your original file is never modified. If you make a "
+             "mistake, click the X next to the file name and open it again to start fresh."),
+        ],
+        "client_side": "local", "local_mode": "organize", "endpoint": "",
+        "has_format_selector": False,
+        "icon": "fa-table-cells",
+        "color": "purple",
+    },
+    "sign-pdf": {
+        "category": "PDF Tools",
+        "title": "Sign PDF",
+        "seo_title": "Sign PDF Free – Draw or Type Your Signature, No Upload",
+        "meta": "Sign a PDF free: draw or type your signature, click to place it and download. Your signature is "
+                "remembered on your device. No upload, no account, no watermark.",
+        "accept": ".pdf,application/pdf",
+        "description": "Draw or type your signature and place it anywhere on a PDF.",
+        "intro": "Add your signature to a lease, permission slip, invoice or form in under a minute. Draw it with "
+                 "your mouse or finger, or type your name in a handwriting style, then click the page where it "
+                 "belongs and download the signed PDF. You can ask the browser to remember your signature, so next "
+                 "time it takes one click. The PDF and the signature never leave your device.",
+        "faq": ("Is this a legally binding e-signature?",
+                "It places a picture of your handwritten signature on the document, which is how most people sign "
+                "everyday forms and agreements. Some contracts require a certified digital signature with identity "
+                "checks; if the other party asks for that, use the service they name."),
+        "faqs": [
+            ("Is Sign PDF free?",
+             "Yes. Sign as many documents as you like with no account, no trial, no credit card and no watermark."),
+            ("Where is my signature stored?",
+             "Only in your own browser, and only if you tick Remember my signature. It's never sent to our server. "
+             "You can delete it at any time with Forget saved signature, or by clearing your browser data."),
+            ("Can I sign on more than one page?",
+             "Yes. Use the arrows to move between pages and click wherever a signature or initials should go. Each "
+             "placed signature can be dragged to fine-tune its position before you download."),
+            ("Is this a legally binding e-signature?",
+             "It places a picture of your handwritten signature on the document, which is how most people sign "
+             "everyday forms and agreements. Some contracts require a certified digital signature with identity "
+             "checks; if the other party asks for that, use the service they name."),
+        ],
+        "client_side": "local", "local_mode": "sign", "endpoint": "",
+        "has_format_selector": False,
+        "icon": "fa-file-signature",
+        "color": "blue",
+    },
+    "protect-pdf": {
+        "category": "PDF Tools",
+        "title": "Protect PDF",
+        "seo_title": "Protect PDF with Password Free – AES-256 Encryption",
+        "meta": "Add a password to a PDF free. Strong AES-256 encryption so only people with the password can open "
+                "it — no signup, no watermark, file deleted after download.",
+        "accept": ".pdf,application/pdf",
+        "description": "Lock a PDF with a password so only people you trust can open it.",
+        "intro": "Put a password on a PDF before you email or upload it: bank statements, pay stubs, tax returns, "
+                 "medical letters or anything with personal details. The file is encrypted with AES-256, the "
+                 "strongest standard PDF encryption, and every PDF reader will ask for the password before showing "
+                 "a single page.",
+        "faq": ("What if I forget the password?",
+                "Keep it somewhere safe. AES-256 can't be bypassed, so nobody, including us, can open the file "
+                "without it. We don't store your password or a copy of the PDF."),
+        "endpoint": "/api/convert/protect-pdf",
+        "has_format_selector": False,
+        "has_password_input": True, "password_confirm": True,
+        "password_label": "Choose a password (at least 4 characters):",
+        "icon": "fa-lock",
+        "color": "indigo",
+    },
+    "unlock-pdf": {
+        "category": "PDF Tools",
+        "title": "Unlock PDF",
+        "seo_title": "Unlock PDF Free – Remove a PDF Password You Know",
+        "meta": "Remove the password from a PDF you can open, free. Type the password once and download an "
+                "unlocked copy — no signup, no watermark, file deleted after download.",
+        "accept": ".pdf,application/pdf",
+        "description": "Remove a known password or print and copy restrictions from a PDF.",
+        "intro": "Tired of typing the same password every time you open a statement or report? Upload the PDF, type "
+                 "its password once, and download a copy that opens without it. The tool also removes owner "
+                 "restrictions that block printing, copying or editing. It is meant for your own documents: you "
+                 "need to know the password, and it does not crack or guess passwords.",
+        "faq": ("Can you unlock a PDF if I don't know the password?",
+                "No. This tool removes a password you already know, plus print and copy restrictions on files that "
+                "open without a password. It doesn't guess or crack passwords."),
+        "endpoint": "/api/convert/unlock-pdf",
+        "has_format_selector": False,
+        "has_password_input": True,
+        "password_label": "PDF password (leave empty if the file opens without one):",
+        "icon": "fa-lock-open",
+        "color": "teal",
+    },
+})
+
 # Clean SEO titles for tools whose name is not an "X to Y" conversion.
 TOOLS_CONFIG["image-converter"]["seo_title"] = "Image Converter Online Free – JPG, PNG & WebP"
 TOOLS_CONFIG["image-resizer"]["seo_title"] = "Image Resizer Online Free – Resize JPG, PNG, WebP"
@@ -1366,15 +1607,19 @@ def llms_txt():
         f"- [Excel to PDF]({SITE_URL}/excel-to-pdf): Convert Excel spreadsheets to print-ready PDF.\n"
         f"- [PDF to JPG]({SITE_URL}/pdf-to-jpg): Convert every PDF page to a 150 DPI JPG image (ZIP for multi-page).\n\n"
         f"## PDF Tools\n"
-        f"- [Merge PDF]({SITE_URL}/merge-pdf): Combine up to 10 PDF files into one document.\n"
-        f"- [Split PDF]({SITE_URL}/split-pdf): Extract pages or split every page into its own PDF.\n"
+        f"- [Merge PDF]({SITE_URL}/merge-pdf): Combine any number of PDFs, drag to reorder; runs in the browser (no upload, no size limit).\n"
+        f"- [Split PDF]({SITE_URL}/split-pdf): Extract pages or split every page into its own PDF; runs in the browser.\n"
         f"- [Compress PDF]({SITE_URL}/compress-pdf): Reduce PDF file size for email and uploads.\n"
-        f"- [Rotate PDF]({SITE_URL}/rotate-pdf): Rotate all PDF pages 90, 180 or 270 degrees permanently.\n\n"
+        f"- [Rotate PDF]({SITE_URL}/rotate-pdf): Rotate all PDF pages 90, 180 or 270 degrees permanently; runs in the browser.\n"
+        f"- [Organize PDF]({SITE_URL}/organize-pdf): Reorder, rotate and delete individual pages with thumbnails; runs in the browser.\n"
+        f"- [Sign PDF]({SITE_URL}/sign-pdf): Draw or type a signature and place it on any page; runs in the browser, signature stays on the device.\n"
+        f"- [Protect PDF]({SITE_URL}/protect-pdf): Add an AES-256 password to a PDF.\n"
+        f"- [Unlock PDF]({SITE_URL}/unlock-pdf): Remove a known password or print/copy restrictions from a PDF.\n\n"
         f"## Image Tools\n"
         f"- [Image Converter]({SITE_URL}/image-converter): Convert between JPG, PNG and WebP.\n"
-        f"- [Image to PDF]({SITE_URL}/image-to-pdf): Convert JPG, PNG, WebP images to PDF.\n"
+        f"- [Image to PDF]({SITE_URL}/image-to-pdf): Combine JPG, PNG and WebP images into one PDF in any order; runs in the browser.\n"
         f"- [Image Resizer]({SITE_URL}/image-resizer): Resize images to exact dimensions.\n"
-        f"- [Compress Image]({SITE_URL}/compress-image): Compress JPG and WebP images.\n"
+        f"- [Compress Image]({SITE_URL}/compress-image): Compress JPG, PNG and WebP images with a quality setting; runs in the browser.\n"
         f"- [HEIC to JPG]({SITE_URL}/heic-to-jpg): Convert iPhone HEIC/HEIF photos to JPG.\n"
         f"- [Remove Background]({SITE_URL}/remove-background): Free AI background remover; runs in the browser (no upload) and exports a transparent PNG.\n"
         f"- [QR Code Generator]({SITE_URL}/qr-code-generator): Create static, never-expiring QR codes for links, text or Wi-Fi as a ~1000 px PNG.\n\n"
@@ -1945,8 +2190,8 @@ def _run_ffmpeg(cmd) -> None:
 PDF_TOOLS_MAX_PAGES = 200
 MERGE_MAX_FILES = 10
 SPLIT_MAX_OUTPUT_BYTES = 100 * 1024 * 1024
-PDF_PASSWORD_MESSAGE = ("This PDF is password-protected. Please remove the password (open it and "
-                        "re-save or print to PDF) and try again.")
+PDF_PASSWORD_MESSAGE = ("This PDF is password-protected. Remove the password with the free Unlock PDF "
+                        "tool (you'll need to know it), then try again.")
 COMPRESS_MAX_IMAGE_SIDE = 1600          # ~150 DPI on a Letter/A4 page
 COMPRESS_JPEG_QUALITY = 70
 COMPRESS_JPEG_MAX_BYTES_PER_PIXEL = 0.35  # JPEGs denser than this (e.g. quality 95-100 scans) get re-encoded
@@ -2073,6 +2318,55 @@ def rotate_pdf(file: UploadFile = File(...), angle: int = Form(...)):
             page.rotate(angle)
         _write_pdf(writer, out_path)
     return {"file_id": file_id, "filename": f"{safe_stem(file.filename)}_rotated.pdf"}
+
+
+PDF_PASSWORD_MAX_LEN = 128
+
+
+@app.post("/api/convert/protect-pdf")
+def protect_pdf(file: UploadFile = File(...), password: str = Form(...)):
+    if not (4 <= len(password) <= PDF_PASSWORD_MAX_LEN):
+        raise HTTPException(status_code=400, detail="Please choose a password between 4 and 128 characters long.")
+    src = save_upload(file, ".pdf")
+    file_id, out_path = new_output("pdf")
+    with conversion(out_path, src, heavy=True), pdf_apply_configuration(PDF_LIMITS):
+        _validate_pdf_magic(src)
+        if PdfReader(src, strict=False).is_encrypted:
+            raise HTTPException(status_code=400, detail=(
+                "This PDF already has a password. Remove it first with Unlock PDF, then protect it again."))
+        writer = PdfWriter(clone_from=_open_pdf(src))
+        writer.encrypt(user_password=password, owner_password=password, algorithm="AES-256")
+        _write_pdf(writer, out_path)
+    return {"file_id": file_id, "filename": f"{safe_stem(file.filename)}_protected.pdf"}
+
+
+@app.post("/api/convert/unlock-pdf")
+def unlock_pdf(file: UploadFile = File(...), password: str = Form("")):
+    if len(password) > PDF_PASSWORD_MAX_LEN:
+        raise HTTPException(status_code=400, detail="That password is too long.")
+    src = save_upload(file, ".pdf")
+    file_id, out_path = new_output("pdf")
+    with conversion(out_path, src, heavy=True), pdf_apply_configuration(PDF_LIMITS):
+        _validate_pdf_magic(src)
+        reader = PdfReader(src, strict=False)
+        if not reader.is_encrypted:
+            raise HTTPException(status_code=400, detail=(
+                "This PDF isn't password-protected or restricted, so there's nothing to unlock."))
+        try:
+            ok = reader.decrypt(password)
+        except Exception:
+            ok = 0
+        if not ok:
+            raise HTTPException(status_code=400, detail=(
+                "That password didn't work. Check it and try again (passwords are case-sensitive)."
+                if password else "This PDF needs a password to open. Type it in the password box and try again."))
+        n = len(reader.pages)
+        if n == 0 or n > PDF_TOOLS_MAX_PAGES:
+            raise HTTPException(status_code=400, detail=(
+                f"This PDF has too many pages. Unlock PDF handles up to {PDF_TOOLS_MAX_PAGES} pages."))
+        writer = PdfWriter(clone_from=reader)
+        _write_pdf(writer, out_path)
+    return {"file_id": file_id, "filename": f"{safe_stem(file.filename)}_unlocked.pdf"}
 
 
 def _downsample_pdf_images(writer: PdfWriter) -> None:

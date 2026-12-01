@@ -14,7 +14,7 @@ ARTICLES = [
         "tool_name": "Merge PDF",
         "tool_link": "/merge-pdf",
         "date_published": "2026-11-30",
-        "date_modified": "2026-11-30",
+        "date_modified": "2026-12-01",
         "content_blocks": [
             P("You have a signed lease, two scans of your ID and last month's bank statement, and the landlord's "
               "portal says \"upload one PDF\". Combining documents into a single file is one of the most common "
@@ -35,14 +35,15 @@ ARTICLES = [
             P("This is the quickest route on a phone, a Chromebook or a work laptop where you can't install "
               "software."),
             O("Open the free Merge PDF tool.",
-              "Select between 2 and 10 PDF files. Together they can add up to 10 MB.",
-              "The files are joined in the order you selected them, so pick the first document first.",
-              "Download the combined PDF and open it once to check it."),
-            P("Nothing is stamped on the pages and you don't need an account. The uploaded files and the merged "
-              "result are deleted from the server once you download, or after one hour at the latest."),
+              "Select or drop your PDF files. You can add more at any time, with no limit on how many.",
+              "Drag the files into the right order in the list, or use the arrow buttons next to each one.",
+              "Click Merge, download the combined PDF and open it once to check it."),
+            P("Nothing is stamped on the pages and you don't need an account. The merge runs inside your browser, "
+              "so the files are never uploaded and there's no megabyte limit; even a large stack of scans stays on "
+              "your own device."),
             C("Ordering tip: rename the files with a number in front, such as 1-cover.pdf, 2-lease.pdf and "
-              "3-id.pdf. File pickers sort names alphabetically, so the list then appears in exactly the order you "
-              "want and selecting them all in one go keeps that order."),
+              "3-id.pdf. File pickers sort names alphabetically, so the list already appears in the right order and "
+              "you only need to drag the odd file into place."),
             H("Method 2: Preview on a Mac"),
             P("Every Mac can already combine PDFs without any upload, which makes this the best choice for very "
               "private paperwork such as passports or medical records."),
@@ -62,7 +63,7 @@ ARTICLES = [
             H("Getting the page order right"),
             P("A wrong order is the mistake reviewers notice most, because it makes a careful application look "
               "rushed. A few habits prevent it:"),
-            L("Number your file names before uploading, as described above.",
+            L("Number your file names before adding them, as described above.",
               "Remove pages you don't need before combining. If you only need page 3 of a 20-page statement, use "
               "Split PDF to extract that page, then add the one-page file to the merge.",
               "Straighten sideways scans with Rotate PDF first, so the reader never has to turn their head.",
@@ -82,14 +83,16 @@ ARTICLES = [
               "smaller, cleaner file than a photo. For paperwork, 150 to 200 DPI is plenty if you use a flatbed "
               "scanner."),
             H("Password-protected PDFs"),
-            P("Locked files usually have to be unlocked before they can be combined. If the document is yours and "
-              "you know the password, open it, choose Print and save a new PDF copy, then merge that copy. Don't try "
-              "to get around protection on documents that belong to someone else."),
+            P("Locked files have to be unlocked before they can be combined. If the document is yours and you know "
+              "the password, run it through the free Unlock PDF tool, or open it, choose Print and save a new PDF "
+              "copy, then merge that copy. Don't try to get around protection on documents that belong to someone "
+              "else."),
             H("Is it safe to merge personal documents online?"),
-            P("For everyday paperwork it is reasonable, provided the site uses HTTPS, deletes files automatically "
-              "and doesn't force you to create an account just to download. For anything highly sensitive, the "
-              "offline Preview method keeps everything on your own computer. Our article on converting files "
-              "safely explains what to look for in more detail."),
+            P("The safest online tools never receive your files at all. Our Merge PDF tool works that way: the "
+              "combining happens in your browser, so passports and medical records don't leave your computer. If a "
+              "site does upload files, check that it uses HTTPS, deletes them automatically and doesn't force you "
+              "to create an account just to download. Our article on converting files safely explains what to look "
+              "for in more detail."),
             H("A final checklist before you hit send"),
             L("Every page faces the right way up.",
               "Documents appear in the order the form or reviewer asked for.",

@@ -122,35 +122,35 @@ TOOL_GUIDES = {
     # ------------------------------------------------------------------ PDF tools
     "merge-pdf": {
         "steps": [
-            "Select between 2 and 10 PDF files at once. Hold Ctrl (or Cmd on a Mac) to pick several files.",
-            "The files are joined in the order you selected them.",
-            "Download a single combined PDF that contains every page.",
+            "Click the box or drop your PDFs onto it. Add more at any time with Add more PDFs.",
+            "Drag the files into the right order, or use the up and down arrows next to each one.",
+            "Click Merge and download a single combined PDF that contains every page.",
         ],
         "body": [
             "Merging is the quickest way to send one tidy file instead of a pile of attachments: scanned receipts "
             "for an expense report, a cover letter plus résumé plus references, monthly statements for a loan "
             "application, or chapters that were exported separately. The pages are copied as they are, so text "
             "stays searchable and nothing is re-compressed.",
-            "Order is the part people most often get wrong. File pickers usually sort by name, so the simplest trick "
-            "is to rename the files 1, 2, 3 (or 01, 02, 03 when there are more than nine) before you upload them. "
-            "If a page ends up in the wrong place, you can fix it afterwards with Split PDF and merge again.",
-            "Together the files must fit within the upload limit, and the merged document can have up to 200 pages. "
-            "PDFs that "
-            "are protected with a password can't be opened by the server, so remove the password in your PDF reader "
-            "first. Pages keep their original size and orientation; if one is sideways, run the merged file through "
-            "Rotate PDF.",
+            "This merger runs entirely in your web browser using pdf-lib, an open-source PDF library. Your files "
+            "are never uploaded, which means there is no megabyte cap, no limit on how many documents you join and "
+            "no waiting for a slow upload on a phone connection. The practical ceiling is your device's memory: a "
+            "laptop handles hundreds of pages easily, while an older phone is happiest with documents under a few "
+            "hundred megabytes in total.",
+            "Order is the part people most often get wrong, which is why every file shows its page count and size "
+            "and can be dragged into place before anything is created. The list reads from top to bottom, exactly "
+            "like the finished document.",
             "Pages keep their original size, so mixing Letter and A4 pages, or portrait and landscape ones, works "
-            "fine; PDF viewers simply show each page at its own size. If the files contain fillable forms, fill "
-            "them in and save or flatten them before merging, because fields with the same name in different "
+            "fine. PDFs protected with an open password must be unlocked first. If the files contain fillable "
+            "forms, fill them in and save them before merging, because fields with the same name in different "
             "files can clash.",
         ],
         "article": "how-to-merge-pdf-files",
     },
     "split-pdf": {
         "steps": [
-            "Upload the PDF you want to split.",
-            "Leave the page box empty to save every page as its own PDF, or type the pages you want, such as 1-3, 7.",
-            "Download a ZIP of single-page PDFs, or one new PDF that contains only the pages you typed.",
+            "If you only want certain pages, type them in the page box, such as 1-3, 7. Leave it empty to split every page.",
+            "Choose the PDF. Your browser reads it and shows how many pages it has.",
+            "Click Split PDF and download either one new PDF or a ZIP of single-page PDFs.",
         ],
         "body": [
             "Splitting solves two everyday problems. The first is sending only part of a document: one signed page "
@@ -158,14 +158,14 @@ TOOL_GUIDES = {
             "second is breaking a big scan into separate files, such as one PDF per receipt or per form.",
             "The page box accepts single pages, ranges and mixes separated by commas. \"2\" keeps one page, \"4-9\" "
             "keeps a range, and \"1-3, 7, 10-12\" builds a new document from all of those pages in exactly the order "
-            "you typed them. That last trick also lets you reorder pages, because typing \"3, 1, 2\" produces a PDF "
-            "with page 3 first.",
-            "Pages are copied without re-rendering, so quality, links and searchable text are unchanged. Documents "
-            "can have up to 200 pages. If you type a page number that doesn't exist, the tool tells you instead of "
-            "silently skipping it.",
-            "Splitting never changes the original file on your device, so you can experiment freely. Bookmarks "
-            "and fillable form fields may not carry over into the new files, because they often point to pages "
-            "that are no longer included, but the text, images and links on each page are kept.",
+            "you typed them. Typing \"3, 1, 2\" therefore produces a PDF with page 3 first, although Organize PDF "
+            "with its thumbnails is the easier way to rearrange.",
+            "Because the splitting happens on your own device, a 900-page manual or a 300 MB scan is no problem and "
+            "nothing is sent over the internet. When every page is saved separately, the files are bundled into one "
+            "ZIP named after your document, with page numbers in each name so they sort correctly.",
+            "Splitting never changes the original file, so you can experiment freely. Bookmarks and fillable form "
+            "fields may not carry over into the new files, because they often point to pages that are no longer "
+            "included, but the text, images and links on each page are kept.",
         ],
         "article": None,
     },
@@ -196,9 +196,9 @@ TOOL_GUIDES = {
     },
     "rotate-pdf": {
         "steps": [
-            "Upload a PDF that opens sideways or upside down.",
-            "Choose 90° clockwise, 180° or 270° (which is the same as 90° counter-clockwise).",
-            "Download the fixed PDF. The new orientation is saved permanently.",
+            "Pick the angle first: 90° clockwise, 180°, or 270° (the same as 90° counter-clockwise).",
+            "Choose the PDF that opens sideways or upside down.",
+            "Click Rotate PDF and download the fixed file. The new orientation is saved permanently.",
         ],
         "body": [
             "Sideways PDFs usually come from scanners and phone scanning apps that guess the page direction wrong, "
@@ -206,14 +206,15 @@ TOOL_GUIDES = {
             "it on your screen. This tool saves the rotation into the file itself, so it opens the right way up for "
             "everyone you send it to, and on printers too.",
             "The rotation is stored as a page setting rather than by redrawing the page, so nothing is re-compressed "
-            "and the quality is exactly the same as before. Text remains searchable and links keep working.",
-            "This tool turns every page in the document by the same amount. If only one page is wrong, split it out "
-            "with Split PDF, rotate that single page here, and then put the pieces back together with Merge PDF. A "
-            "quick way to pick the angle: if the top of the page points left, choose 90°; if it points right, choose "
-            "270°; if the page is upside down, choose 180°.",
-            "Rotating is safe to repeat. If you pick the wrong angle, upload the result and rotate it again; "
-            "because the pages are never re-compressed, nothing is lost no matter how many times you do it. Your "
-            "original file stays untouched on your own device either way.",
+            "and the quality is exactly the same as before. Text remains searchable and links keep working. The "
+            "whole job runs in your browser, so even a large scanned document is fixed in a second or two without "
+            "being uploaded.",
+            "Every page in the document turns by the same amount. If only one or two pages are wrong, open Organize "
+            "PDF instead: it shows a thumbnail of each page with its own rotate button. A quick way to pick the "
+            "angle here: if the top of the page points left, choose 90°; if it points right, choose 270°; if the "
+            "page is upside down, choose 180°.",
+            "Rotating is safe to repeat. If you pick the wrong angle, run the result through again; because the "
+            "pages are never re-compressed, nothing is lost no matter how many times you do it.",
         ],
         "article": None,
     },
@@ -244,25 +245,23 @@ TOOL_GUIDES = {
     },
     "image-to-pdf": {
         "steps": [
-            "Upload a JPG, PNG or WebP picture, such as a photo of a document or a scanned page.",
-            "The image is placed on a single PDF page that matches its shape.",
-            "Download the PDF to email, upload to a form or archive.",
+            "Select or drop one or more JPG, PNG or WebP pictures, such as photos of documents or scanned pages.",
+            "Drag the thumbnails into page order and pick a page size: the image's own shape, A4 or US Letter.",
+            "Click Create PDF and download one file with every picture as a page.",
         ],
         "body": [
-            "Many online forms, schools and offices accept documents only as PDF, even when all you have is a photo "
-            "taken with your phone. This tool wraps the picture in a standard PDF file so it can be uploaded anywhere "
-            "a PDF is required, without installing an app.",
-            "The page takes the exact proportions of your image, so a portrait photo becomes a portrait page and a "
-            "wide screenshot becomes a wide page. Phone photos are turned the right way up first, and transparent "
-            "areas in PNG or WebP files are filled with white. When you print the PDF, choose \"Fit to page\" in the "
-            "print dialog so the picture fills the paper.",
+            "Many online forms, schools and offices accept documents only as PDF, even when all you have is a few "
+            "photos taken with your phone. This tool turns them into one standard PDF that can be uploaded anywhere "
+            "a PDF is required, without installing an app or creating an account.",
+            "The PDF is assembled by your browser, so pictures of passports, pay stubs or medical letters never "
+            "travel to a server. Phone photos are turned the right way up using the camera's orientation setting, "
+            "and transparent areas in PNG or WebP files are filled with white so they print cleanly.",
+            "With A4 or Letter selected, each picture is centered on the page with a small margin and the page turns "
+            "to landscape for wide images, which is what most upload portals and printers expect. \"Same as each "
+            "image\" makes every page exactly the shape of its photo, which suits screenshots and artwork.",
             "For the cleanest result when photographing paperwork, place the page on a dark, flat surface, shoot "
-            "from directly above in good light, and crop away the background before converting. Each upload creates "
-            "a one-page PDF; to combine several pages into one document, convert each photo and then join the files "
-            "with Merge PDF.",
-            "Image to PDF is also the easiest way to send a picture to someone who has to print it at an office "
-            "or library. A PDF prints the same on every printer, while photo apps often crop or stretch pictures "
-            "to fit the paper. Keep the original photo as well, because a PDF is harder to edit later.",
+            "from directly above in good light and crop away the background first. Very large photos are scaled to "
+            "4000 pixels on the long side, which is still sharper than a 300 DPI print of a full page.",
         ],
         "article": None,
     },
@@ -292,25 +291,24 @@ TOOL_GUIDES = {
     },
     "compress-image": {
         "steps": [
-            "Upload a JPG or WebP image.",
-            "Pick a quality value between 1 and 100. Lower numbers make smaller files.",
-            "Download the compressed image and compare it with the original.",
+            "Set a quality value between 1 and 100. Lower numbers make smaller files; 70 is a good start.",
+            "Choose a JPG, PNG or WebP image. It is compressed right away in your browser.",
+            "Check the before and after size shown on screen, then download the smaller image.",
         ],
         "body": [
             "Compression lowers the file size by storing fine detail more efficiently. For photos, a quality "
             "setting between 60 and 80 usually cuts the size by half or more while looking the same at normal "
             "viewing size. That's the range most websites use. Below about 50, you will start to see blocky areas "
             "and smudged edges, especially around text and in skies.",
-            "The original format is kept, so a JPG stays a JPG and a WebP stays a WebP. For JPG files the encoder also "
-            "optimizes its internal tables, which trims a few more kilobytes without changing the picture. PNG "
-            "files aren't accepted here, because PNG is lossless and doesn't have a quality setting; convert a PNG "
-            "photo to WebP or JPG with the Image Converter first, which often shrinks it dramatically on its own.",
-            "Avoid compressing the same JPG again and again. Every save throws away a little more detail, so always "
-            "start from the best original you have. If you need a smaller file and the quality is already low, "
-            "reduce the dimensions with the Image Resizer instead.",
-            "If you need to hit a specific limit, such as a 200 KB maximum on an online application form, start "
-            "at quality 75 and check the size of the download. Lower the number in steps of 10 until the file "
-            "fits, and shrink the dimensions instead if the quality has to go below about 50.",
+            "JPG stays JPG and WebP stays WebP. PNG has no quality setting of its own, so a PNG photo is saved as a "
+            "JPG, which is often dramatically smaller; transparent areas turn white, so keep logos with see-through "
+            "backgrounds as PNG. Safari can't write WebP files, so on an iPhone or Mac a WebP comes back as JPG.",
+            "The picture is never uploaded: your browser decodes it, re-encodes it at the quality you chose and "
+            "hands you the result, so there's no size limit and it works offline once the page has loaded. If the "
+            "compressed copy would be larger than your original, the tool tells you and lets you keep the original.",
+            "Avoid compressing the same JPG again and again, because every save throws away a little more detail. "
+            "To hit a limit such as 200 KB on an application form, start at 75, check the size, and lower it in "
+            "steps of 10; shrink the dimensions with the Image Resizer if quality would drop below about 50.",
         ],
         "article": "how-to-compress-jpg-images",
     },
@@ -381,6 +379,97 @@ TOOL_GUIDES = {
             "flyers or business cards.",
         ],
         "article": "how-to-create-a-qr-code",
+    },
+    "organize-pdf": {
+        "steps": [
+            "Choose a PDF. A thumbnail of every page appears after a moment.",
+            "Drag pages into a new order, turn single pages with the rotate button, and delete pages you don't need.",
+            "Click Save PDF to download the reorganized document. Your original stays untouched.",
+        ],
+        "body": [
+            "Organize PDF is the tool for messy documents: a scan where page 4 came out before page 3, a report with "
+            "a blank page in the middle, a contract with one landscape table printed sideways, or a stack of forms "
+            "you want in a different sequence. Seeing every page as a picture makes those fixes a matter of dragging "
+            "and clicking instead of typing page numbers.",
+            "The thumbnails are drawn with pdf.js, the open-source renderer built into Firefox, and the new file is "
+            "written with pdf-lib, all inside your browser tab. The document is never uploaded, so large scans open "
+            "quickly and confidential paperwork stays on your computer or phone.",
+            "Each card shows the page's new position and, when it moved, where it came from, so you can double-check "
+            "the order before saving. Rotating a page here changes only that page and is stored as a setting, which "
+            "means no quality loss. Deleting is permanent only in the new file; the PDF you opened is not changed.",
+            "On a phone, the arrow buttons under each thumbnail are easier than dragging. For very long documents, "
+            "thumbnails appear one after another while you already start working at the top. Password-protected "
+            "files need to be unlocked first with Unlock PDF.",
+        ],
+        "article": None,
+    },
+    "sign-pdf": {
+        "steps": [
+            "Draw your signature with a mouse, finger or stylus, or type your name and pick a handwriting style.",
+            "Choose the PDF, go to the right page and click where the signature belongs. Drag it to fine-tune.",
+            "Click Download signed PDF. Tick Remember my signature to skip step one next time.",
+        ],
+        "body": [
+            "Most everyday paperwork only needs your handwritten signature on the line: rental applications, school "
+            "permission slips, freelance invoices, delivery notes and HR forms. Printing, signing and scanning takes "
+            "ten minutes and a printer; this takes about thirty seconds and works on a phone.",
+            "Your signature is turned into a transparent image with the empty space trimmed away, then stamped onto "
+            "the page with pdf-lib exactly where you clicked. Rotated and cropped pages are handled, so the signature "
+            "comes out upright in every viewer. Use the size slider before clicking to make room for initials or a "
+            "full signature, and the undo button to remove the last one.",
+            "If you tick Remember my signature, the image is saved in your browser's own storage on this device "
+            "only. It is not sent to us, it doesn't sync to other devices, and Forget saved signature deletes it. "
+            "The PDF you sign is processed the same way, locally, and is never uploaded.",
+            "A signature image is accepted for the vast majority of forms and agreements. A few situations, such as "
+            "some government filings or mortgages, require a certificate-based digital signature with identity "
+            "verification, and the organization will tell you which service to use.",
+        ],
+        "article": None,
+    },
+    "protect-pdf": {
+        "steps": [
+            "Type a password of at least 4 characters, and type it again to make sure there's no typo.",
+            "Choose the PDF you want to lock.",
+            "Download the protected copy and share the password with the recipient in a separate message.",
+        ],
+        "body": [
+            "Email attachments get forwarded, cloud links get shared and laptops get lost. A password on the PDF "
+            "itself keeps statements, tax documents, IDs and medical records unreadable to anyone who doesn't have "
+            "the password, wherever the file ends up.",
+            "The file is encrypted with AES-256 using pypdf, the same standard Adobe Acrobat uses for its strongest "
+            "setting. Every page, image and piece of text is scrambled, and any PDF reader will refuse to show the "
+            "content until the right password is typed. A longer password with a mix of words and numbers is much "
+            "stronger than a short one; a short phrase you can remember works well.",
+            "Encryption needs the server, so this tool uploads your PDF over HTTPS, locks it and deletes both the "
+            "original and the result after you download, or within an hour at the latest. Your password is used "
+            "once and never saved. Files can be up to the site's normal upload size.",
+            "Never send the password in the same email as the file. Text it, say it on the phone or use a different "
+            "app. If you forget the password, there is no recovery, so keep an unprotected copy somewhere safe, or "
+            "store the password in a password manager.",
+        ],
+        "article": None,
+    },
+    "unlock-pdf": {
+        "steps": [
+            "Type the PDF's password. Leave the box empty if the file opens normally but won't let you print or copy.",
+            "Choose the locked PDF.",
+            "Download the unlocked copy, which opens without a password and allows printing and copying.",
+        ],
+        "body": [
+            "Banks, payroll providers and phone companies often send statements locked with your date of birth or "
+            "account number. That's sensible in transit, but annoying when you need to merge them for a mortgage "
+            "application, upload them to an accountant's portal or open them every month. Unlocking saves a clean "
+            "copy so the other free PDF tools can work with it too.",
+            "There are two kinds of protection. An open password stops the file from being viewed at all; you type "
+            "it once here and the copy you download no longer asks for it. Owner restrictions let the file open but "
+            "block printing, copying text or editing; those files unlock with the password box left empty.",
+            "This is not a password cracker. If you don't know the open password, the tool can't help, and it will "
+            "simply tell you the password didn't work. Only unlock documents you own or have permission to change.",
+            "Decryption runs on the server with pypdf. The PDF travels over HTTPS and both files are deleted after "
+            "download, or within an hour. Keep the original locked version if you need to send it to someone else "
+            "securely later.",
+        ],
+        "article": None,
     },
     # ------------------------------------------------------------------ Media tools
     "mp4-to-mp3": {

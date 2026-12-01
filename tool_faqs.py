@@ -124,6 +124,27 @@ TOOL_FAQS = {
         ("Are my files kept after rotating?",
          "No. They're removed from our server after you download the rotated PDF, or within 1 hour."),
     ],
+    "protect-pdf": [
+        ("Is Protect PDF free?",
+         "Yes. Add a password to PDFs up to {mb} MB with no signup and no watermark, about {limit} files every "
+         "{minutes} minutes per visitor."),
+        ("How strong is the protection?",
+         "The PDF is encrypted with AES-256, the strongest encryption the PDF standard offers. Adobe Reader, "
+         "Chrome, Edge, Preview and phone PDF apps all ask for the password before showing any page."),
+        ("Do you keep my password or my file?",
+         "No. The password is used once to encrypt the file and is never stored. The original and the protected "
+         "copy are deleted right after you download, or within 1 hour at the latest."),
+    ],
+    "unlock-pdf": [
+        ("Is Unlock PDF free?",
+         "Yes. Remove a password you know from PDFs up to {mb} MB, with no account and no watermark."),
+        ("What kinds of locks can it remove?",
+         "Two kinds: an open password (the one your PDF reader asks for, which you type in the box) and owner "
+         "restrictions that block printing, copying or editing on files that already open without a password."),
+        ("Is it legal to unlock a PDF?",
+         "Removing the password from your own documents, like bank statements or pay stubs, is fine. Only unlock "
+         "files you own or have permission to change; the tool needs the real password and can't crack one."),
+    ],
     # ------------------------------------------------------------------ Image tools
     "image-converter": [
         ("Which image formats can I convert between?",

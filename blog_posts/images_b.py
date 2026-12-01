@@ -12,7 +12,7 @@ ARTICLES = [
         "tool_name": "Image Compressor",
         "tool_link": "/compress-image",
         "date_published": "2026-10-11",
-        "date_modified": "2026-10-26",
+        "date_modified": "2026-12-01",
         "content_blocks": [
             P("A modern phone photo is often 3 to 6 MB. That is fine in your camera roll, but it is too heavy for a "
               "fast website, an online application form with a size cap, or an email with a dozen attachments. "
@@ -37,12 +37,12 @@ ARTICLES = [
               "Below 50: emergency use only. Compression artifacts become obvious, especially around text."),
             H("Compress a JPG online"),
             O("Open the free Compress Image tool.",
-              "Upload a JPG or WebP image.",
               "Set the quality. Start at 75 if you're not sure.",
-              "Download the result and compare it with the original at 100 percent zoom."),
-            P("The file keeps its format and its pixel dimensions; only the way the detail is stored changes. For "
-              "JPGs, the encoder also optimizes its internal tables, which trims a few extra kilobytes at no cost "
-              "to quality."),
+              "Choose a JPG, PNG or WebP image. It is compressed in your browser, without being uploaded.",
+              "Check the before and after size, download the result and compare it with the original at 100 percent zoom."),
+            P("The file keeps its pixel dimensions; only the way the detail is stored changes. JPG stays JPG and "
+              "WebP stays WebP, while PNG photos are saved as JPG because PNG has no quality setting. Because the "
+              "work happens on your device, there's no file size limit."),
             H("Resize first: it usually matters more"),
             P("Compression and resizing work best together, and resizing is often the bigger win. A 4000 x 3000 "
               "pixel photo contains 12 million pixels, while a typical Full HD laptop screen shows about 2 million. "
