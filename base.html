@@ -8,8 +8,12 @@
     {% if noindex %}
     <meta name="robots" content="noindex, nofollow">
     {% else %}
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <link rel="canonical" href="{{ site_url }}{{ request.url.path }}">
+    <link rel="alternate" type="text/plain" href="{{ site_url }}/llms.txt" title="llms.txt">
     {% endif %}
+    {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+    {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
     <link rel="icon" type="image/svg+xml" sizes="any" href="/static/logo-32.svg">
     <link rel="icon" type="image/svg+xml" sizes="16x16" href="/static/logo-16.svg">
     <link rel="icon" type="image/svg+xml" sizes="32x32" href="/static/logo-32.svg">
@@ -22,7 +26,12 @@
 
     <!-- Open Graph / Twitter -->
     <meta property="og:site_name" content="PureFileConverter">
-    <meta property="og:type" content="website">
+    <meta property="og:type" content="{{ og_type or 'website' }}">
+    {% if og_type == 'article' %}
+    <meta property="article:published_time" content="{{ date_published }}">
+    <meta property="article:modified_time" content="{{ date_modified }}">
+    <meta property="article:author" content="Omy Grace">
+    {% endif %}
     <meta property="og:title" content="{{ page_title }}">
     <meta property="og:description" content="{{ page_description }}">
     <meta property="og:url" content="{{ site_url }}{{ request.url.path }}">
@@ -96,6 +105,10 @@
     </main>
 
     <footer class="bg-white text-center py-6 text-gray-500 text-sm border-t mt-auto">
+        <nav aria-label="Popular tools" class="flex flex-wrap justify-center gap-x-6 gap-y-1 mb-3 text-xs">
+            {% for slug, label in footer_tools %}<a href="/{{ slug }}" class="py-1 px-1 hover:text-blue-600">{{ label }}</a>
+            {% endfor %}
+        </nav>
         <div class="flex flex-wrap justify-center gap-x-6 gap-y-2 mb-3">
             <a href="/about" class="py-1 px-1 hover:text-blue-600">About</a>
             <a href="/blog" class="py-1 px-1 hover:text-blue-600">Blog</a>

@@ -167,7 +167,7 @@ TOOL_GUIDES = {
             "fields may not carry over into the new files, because they often point to pages that are no longer "
             "included, but the text, images and links on each page are kept.",
         ],
-        "article": None,
+        "article": "how-to-split-a-pdf",
     },
     "compress-pdf": {
         "steps": [
@@ -424,7 +424,7 @@ TOOL_GUIDES = {
             "some government filings or mortgages, require a certificate-based digital signature with identity "
             "verification, and the organization will tell you which service to use.",
         ],
-        "article": None,
+        "article": "how-to-sign-a-pdf",
     },
     "protect-pdf": {
         "steps": [
@@ -447,7 +447,7 @@ TOOL_GUIDES = {
             "app. If you forget the password, there is no recovery, so keep an unprotected copy somewhere safe, or "
             "store the password in a password manager.",
         ],
-        "article": None,
+        "article": "how-to-password-protect-a-pdf",
     },
     "unlock-pdf": {
         "steps": [

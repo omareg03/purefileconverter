@@ -1,0 +1,25 @@
+# After each push to main, wait for Render to finish deploying, then tell Bing/Yahoo (IndexNow) which pages
+# changed. Run it by hand from the Actions tab with "all" ticked to submit every page.
+name: IndexNow
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Submit every URL in the sitemap"
+        type: boolean
+        default: false
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Wait for the Render deploy
+        if: github.event_name == 'push'
+        run: sleep 420
+      - name: Submit to IndexNow
+        run: python scripts/indexnow_submit.py ${{ github.event_name == 'workflow_dispatch' && inputs.all && '--all' || '' }}
