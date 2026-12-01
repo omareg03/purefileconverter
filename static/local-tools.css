@@ -1,0 +1,55 @@
+/* Styles for the in-browser (no upload) tools. Plain CSS so the prebuilt Tailwind file doesn't need a rebuild. */
+.pfc-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; background: #2563eb; color: #fff; font-weight: 700; font-size: 1.125rem; padding: .9rem 1.5rem; border-radius: .5rem; cursor: pointer; border: 0; transition: background .15s; text-decoration: none; }
+.pfc-btn:hover { background: #1d4ed8; }
+.pfc-btn:disabled { opacity: .5; cursor: not-allowed; }
+.pfc-green { background: #16a34a; }
+.pfc-green:hover { background: #15803d; }
+.mt-4 { margin-top: 1rem; }
+.pfc-link-btn { background: none; border: 0; color: #2563eb; text-decoration: underline; font-size: .95rem; padding: .5rem 0; cursor: pointer; display: inline-flex; gap: .4rem; align-items: center; }
+.pfc-hint { color: #4b5563; font-size: .95rem; margin: 0 0 .75rem; }
+.pfc-step { font-size: 1.15rem; font-weight: 700; color: #1f2937; margin: 0 0 .75rem; }
+.pfc-list { list-style: none; margin: 0 0 .5rem; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.pfc-row { display: flex; align-items: center; gap: .6rem; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: .5rem; padding: .6rem .75rem; }
+.pfc-grip { color: #6b7280; cursor: grab; }
+.pfc-num { font-weight: 700; color: #2563eb; min-width: 1.25rem; text-align: center; }
+.pfc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pfc-name strong { color: #1f2937; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pfc-name small { color: #4b5563; }
+.pfc-icon-btn { width: 2.25rem; height: 2.25rem; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: .4rem; border: 1px solid #d1d5db; background: #fff; color: #374151; cursor: pointer; }
+.pfc-icon-btn:hover:not(:disabled) { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+.pfc-icon-btn:disabled { opacity: .35; cursor: default; }
+.pfc-icon-btn:focus-visible, .pfc-btn:focus-visible, .pfc-link-btn:focus-visible, .pfc-tab:focus-visible, .pfc-swatch:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.pfc-grid { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .75rem; }
+.pfc-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: .5rem; padding: .5rem; display: flex; flex-direction: column; align-items: center; gap: .4rem; cursor: grab; }
+.pfc-thumb { width: 100%; height: 150px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #fff; border-radius: .3rem; }
+.pfc-thumb img { max-width: 100%; max-height: 140px; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s; }
+.pfc-thumb img.pfc-loading { width: 80px; height: 110px; background: #e5e7eb; box-shadow: none; }
+.pfc-card-label { font-size: .85rem; color: #374151; font-weight: 600; }
+.pfc-card-actions { display: flex; gap: .25rem; flex-wrap: wrap; justify-content: center; }
+.pfc-card-actions .pfc-icon-btn { width: 2rem; height: 2rem; font-size: .85rem; }
+.pfc-dragging { opacity: .4; }
+.pfc-dragover { outline: 2px dashed #2563eb; }
+.pfc-input { width: 100%; border: 1px solid #d1d5db; border-radius: .5rem; padding: .7rem; font-size: 1rem; margin-bottom: .5rem; }
+.pfc-select { border: 1px solid #d1d5db; border-radius: .5rem; padding: .5rem; font-size: 1rem; margin-bottom: .5rem; }
+.pfc-label { display: block; font-size: .9rem; color: #4b5563; font-weight: 600; margin: .25rem 0; }
+.pfc-label-inline { font-size: .9rem; color: #4b5563; font-weight: 600; }
+.pfc-tabs { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; flex-wrap: wrap; }
+.pfc-tab { border: 1px solid #d1d5db; background: #fff; color: #374151; padding: .4rem 1rem; border-radius: 999px; font-weight: 600; cursor: pointer; }
+.pfc-tab-on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.pfc-colors { display: flex; gap: .4rem; margin-left: auto; }
+.pfc-swatch { width: 1.75rem; height: 1.75rem; border-radius: 999px; border: 3px solid #fff; box-shadow: 0 0 0 1px #9ca3af; cursor: pointer; }
+.pfc-swatch-on { box-shadow: 0 0 0 2px #2563eb; }
+.pfc-pad { width: 100%; height: auto; aspect-ratio: 3 / 1; border: 2px dashed #93c5fd; border-radius: .5rem; background: #fff; touch-action: none; cursor: crosshair; display: block; }
+.pfc-check { display: flex; gap: .5rem; align-items: flex-start; font-size: .9rem; color: #374151; margin-top: .5rem; }
+.pfc-check input { margin-top: .2rem; }
+.pfc-saved { display: flex; gap: 1rem; align-items: center; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: .5rem; padding: .75rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.pfc-saved-img { max-height: 70px; max-width: 220px; background: #fff; border-radius: .3rem; padding: .25rem; }
+.pfc-saved > div { flex: 1; min-width: 200px; }
+.pfc-toolbar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; color: #374151; }
+.pfc-toolbar input[type=range] { width: 110px; }
+.pfc-stage { position: relative; display: block; width: 100%; margin: 0 auto .5rem; line-height: 0; border: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.pfc-page { width: 100%; height: auto; cursor: crosshair; display: block; }
+.pfc-sig { position: absolute; height: auto; cursor: move; touch-action: none; outline: 1px dashed #2563eb; }
+.pfc-result { text-align: center; }
+.pfc-result p { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: .5rem; padding: .9rem; margin: 0 0 1rem; font-weight: 600; line-height: 1.5; }
+.pfc-row + .pfc-grid, .pfc-row + .pfc-btn { margin-top: .75rem; }

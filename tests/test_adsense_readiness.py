@@ -21,6 +21,8 @@ KEPT_ARTICLES = {
     # v1.4.4: guides for tools that had none
     "how-to-merge-pdf-files", "how-to-remove-image-background", "how-to-make-a-gif-from-video",
     "how-to-create-a-qr-code",
+    # v1.5: free-tools explainer
+    "free-pdf-tools-no-subscription",
 }
 
 
@@ -261,6 +263,7 @@ ARTICLE_TOOLS = {
     "is-it-safe-to-convert-files-online": "/",
     "how-to-merge-pdf-files": "/merge-pdf", "how-to-remove-image-background": "/remove-background",
     "how-to-make-a-gif-from-video": "/mp4-to-gif", "how-to-create-a-qr-code": "/qr-code-generator",
+    "free-pdf-tools-no-subscription": "/merge-pdf",
 }
 
 

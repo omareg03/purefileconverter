@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 
 {% block head_extra %}
-{% if tool.client_side %}
+{% if tool.client_side == 'local' %}
+<link rel="stylesheet" href="/static/local-tools.css?v={{ asset_version }}">
+{% elif tool.client_side %}
 <style>
 .pfc-input { width: 100%; border: 1px solid #d1d5db; border-radius: 0.5rem; padding: 0.75rem; font-size: 1rem; margin-bottom: 0.5rem; resize: vertical; }
 .pfc-input:focus { outline: 2px solid #3b82f6; border-color: #3b82f6; }
@@ -36,14 +38,18 @@
                     <button type="submit" id="qrSubmit" class="pfc-btn"><i class="fa-solid fa-qrcode mr-2"></i>Generate QR Code</button>
                 </form>
                 {% else %}
-                <div id="dropzone" role="button" tabindex="0" aria-label="{% if tool.multi_file %}Drag & Drop your PDF files here or Select Files to merge{% else %}Drag & Drop your file here or Select File for {{ tool.title }}{% endif %}" class="border-2 border-dashed border-blue-300 rounded-lg p-8 sm:p-16 text-center hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-blue-50 transition cursor-pointer mb-6">
-                    <div class="text-5xl text-blue-500 mb-4"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></div>
-                    <p class="text-gray-600 font-medium text-xl">{% if tool.multi_file %}Drag & Drop your PDF files here{% else %}Drag & Drop your file here{% endif %}</p>
+                {% set drop_main = tool.drop_text or ('Drag & Drop your PDF files here' if tool.multi_file else 'Drag & Drop your file here') %}
+                {% set drop_label = drop_main ~ (' or Select Files to merge' if tool.multi_file and not tool.drop_text else (' or Select Files for ' ~ tool.title if tool.multi_file else ' or Select File for ' ~ tool.title)) %}
+                <div id="dropzone" role="button" tabindex="0" aria-label="{{ drop_label|safe }}" class="border-2 border-dashed border-blue-300 rounded-lg p-8 sm:p-16 text-center hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-blue-50 transition cursor-pointer mb-6{% if tool.local_mode == 'sign' %} hidden{% endif %}">
+                    <div class="text-5xl text-blue-500 mb-4"><i class="fa-solid {% if tool.client_side == 'local' %}fa-folder-open{% else %}fa-cloud-arrow-up{% endif %}" aria-hidden="true"></i></div>
+                    <p class="text-gray-600 font-medium text-xl">{{ drop_main|safe }}</p>
                     <p class="text-gray-600 text-base mt-2">or <span class="text-blue-600 underline">{% if tool.multi_file %}Select Files{% else %}Select File{% endif %}</span></p>
                     <input type="file" id="fileInput" class="hidden" accept="{{ tool.accept }}"{% if tool.multi_file %} multiple{% endif %}>
                 </div>
                 {% if tool.client_side == 'remove-background' %}
                 <p id="privacyNote" class="text-gray-500 text-sm text-center mb-6"><i class="fa-solid fa-lock mr-2"></i>Private by design: the AI runs in your browser and your photo is never uploaded.</p>
+                {% elif tool.client_side == 'local' %}
+                <p id="privacyNote" class="text-gray-600 text-sm text-center mb-6"><i class="fa-solid fa-lock mr-2" aria-hidden="true"></i>No upload: your files are processed right here in your browser and never leave your device. No size limit, no daily limit.</p>
                 {% endif %}
                 {% endif %}
 
@@ -89,6 +95,39 @@
                 <div id="qualityInput" class="mb-6 flex flex-wrap justify-center items-center gap-3">
                     <label for="qualityValue" class="text-sm text-gray-600 font-medium">Quality (1-100):</label>
                     <input type="number" id="qualityValue" value="50" min="1" max="100" class="border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 w-24">
+                </div>
+                {% endif %}
+
+                {% if tool.has_page_size %}
+                <div id="pageSizeInput" class="mb-6 flex flex-wrap justify-center items-center gap-3">
+                    <label for="pageSizeSelect" class="text-sm text-gray-600 font-medium">Page size:</label>
+                    <select id="pageSizeSelect" class="border border-gray-300 rounded p-2 text-sm font-bold text-gray-700 focus:ring-blue-500">
+                        <option value="fit">Same as each image</option>
+                        <option value="a4">A4</option>
+                        <option value="letter">US Letter</option>
+                    </select>
+                </div>
+                {% endif %}
+
+                {% if tool.has_password_input %}
+                <div id="passwordInput" class="mb-6 flex flex-col items-center gap-2">
+                    <label for="pdfPassword" class="text-sm text-gray-600 font-medium">{{ tool.password_label }}</label>
+                    <input type="password" id="pdfPassword" maxlength="128" autocomplete="{% if tool.password_confirm %}new-password{% else %}off{% endif %}" class="border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 w-72 max-w-full">
+                    {% if tool.password_confirm %}
+                    <label for="pdfPassword2" class="text-sm text-gray-600 font-medium">Type the password again:</label>
+                    <input type="password" id="pdfPassword2" maxlength="128" autocomplete="new-password" class="border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 w-72 max-w-full">
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if tool.client_side == 'local' %}
+                <div id="localTool" data-mode="{{ tool.local_mode }}">
+                    <div id="localWork" class="hidden mb-6"></div>
+                    <div id="localResult" class="hidden pfc-result mb-4" aria-live="polite">
+                        <p id="localResultText"></p>
+                        <a id="localDownload" class="pfc-btn pfc-green mb-4" href="#" download><i class="fa-solid fa-download" aria-hidden="true"></i> Download</a>
+                        <button type="button" id="localAgain" class="pfc-link-btn">Start over with another file</button>
+                    </div>
                 </div>
                 {% endif %}
 
@@ -315,6 +354,10 @@
         fileInput.addEventListener('change', (e) => { if (e.target.files.length) processFile(e.target.files[0]); });
         document.getElementById('bgAgain').addEventListener('click', () => showStart());
 </script>
+{% elif tool.client_side == 'local' %}
+{% if tool.local_mode != 'compress-image' %}<script src="/static/vendor/pdf-lib-1.17.1.min.js" defer></script>{% endif %}
+{% if tool.local_mode == 'split' %}<script src="/static/vendor/fflate-0.8.2.min.js" defer></script>{% endif %}
+<script src="/static/local-tools.js?v={{ asset_version }}" defer></script>
 {% else %}
 <script>
 const dropzone = document.getElementById('dropzone');
@@ -354,7 +397,7 @@ const dropzone = document.getElementById('dropzone');
             }
         });
 
-        const optionIds = ['imageFormatSelector', 'resizeInputs', 'qualityInput', 'pagesInput', 'angleInput'];
+        const optionIds = ['imageFormatSelector', 'resizeInputs', 'qualityInput', 'pagesInput', 'angleInput', 'passwordInput'];
         function toggleOptions(hide) {
             optionIds.forEach((id) => {
                 const el = document.getElementById(id);
@@ -372,6 +415,17 @@ const dropzone = document.getElementById('dropzone');
                 return;
             }
             {% endif %}
+            {% if tool.has_password_input %}
+            const password = document.getElementById('pdfPassword').value;
+            {% if tool.password_confirm %}
+            if (password.length < 4 || password !== document.getElementById('pdfPassword2').value) {
+                errorMsg.textContent = password.length < 4 ? 'Please type a password of at least 4 characters first.' : 'The two passwords do not match. Please type them again.';
+                errorMsg.classList.remove('hidden');
+                fileInput.value = '';
+                return;
+            }
+            {% endif %}
+            {% endif %}
             dropzone.classList.add('hidden');
             toggleOptions(true);
             loadingIndicator.classList.remove('hidden');
@@ -381,6 +435,10 @@ const dropzone = document.getElementById('dropzone');
             Array.from(file).forEach((f) => formData.append('files', f));
             {% else %}
             formData.append('file', file);
+            {% endif %}
+
+            {% if tool.has_password_input %}
+            formData.append('password', password);
             {% endif %}
 
             {% if tool.has_pages_input %}

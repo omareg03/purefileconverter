@@ -53,11 +53,11 @@ def test_v13_tool_page_seo(client, slug):
 
 
 def test_tool_count_and_sitemap():
-    assert len(server.TOOLS_CONFIG) == 22
+    assert len(server.TOOLS_CONFIG) == 26  # v1.5: organize, sign, protect, unlock
 
 
 def test_sitemap_has_49_direct_urls(client):
-    assert len(sitemap_paths(client)) == 49  # v1.4: 133 thin articles pruned; v1.4.4: 4 new guides
+    assert len(sitemap_paths(client)) == 54  # v1.4: 133 thin articles pruned; v1.4.4: 4 new guides; v1.5: 4 tools + 1 guide
 
 
 def test_browser_tools_do_not_claim_server_upload(client):
